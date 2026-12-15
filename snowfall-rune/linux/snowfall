@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$(dirname "$0")"
+case "$(uname -m)" in
+    aarch64|arm64) app=./snowfall-rune-aarch64 ;;
+    x86_64|amd64) app=./snowfall-rune-x86_64 ;;
+    *) echo "Snowfall supports ARM64 and x86-64 Linux." >&2; exit 1 ;;
+esac
+[ -x "$app" ] || { echo "Missing executable $app. Run snowfall-rune/build.sh or extract the entire archive." >&2; exit 1; }
+action=${1:-start}
+case "$action" in
+    help|-h|--help) exec "$app" help ;;
+    run|screensaver|saver|status) shift || true; exec "$app" "$@" ;;
+    start)
+        exec "$app" start
+        ;;
+esac
+if ! "$app" status; then
+    echo 'Snowfall is stopped. Start with ./snowfall or run ./snowfall screensaver.' >&2
+    exit 1
+fi
+if [ "$action" = menu ]; then
+    choices='screensaver Run the fullscreen screensaver
+santa     Send Santa now
+tour      Lights  · Grand tour
+classic   Lights  · Classic show
+twinkle   Lights  · Gentle twinkle
+warm      Lights  · Warm white
+candy     Lights  · Candy cane
+aurora    Lights  · Aurora
+cascade   Lights  · Snow cascade
+rainbow   Lights  · Rainbow chase
+fireplace Lights  · Fireplace
+stars     Lights  · Star sparkle
+bells     Lights  · Christmas bells
+garland   Toggle evergreens and lights
+ledges    Toggle snow on window tops
+sleigh    Toggle occasional sleigh
+tricks    Toggle sleigh stunts
+characters Toggle winter characters
+potato    Toggle Potato mode
+flurries  Light snowfall
+steady    Steady snowfall
+heavy     Heavy snowfall
+blizzard  Blizzard
+powder    Powder puff
+diamond   Diamond dust
+globe     Snow globe
+clear     Clear drifts
+pause     Pause and hide
+resume    Resume snowfall
+quit      Quit Snowfall'
+    if command -v walker >/dev/null 2>&1; then
+        choice=$(printf '%s\n' "$choices" | walker --dmenu) || exit 0
+    else
+        printf '%s\nType a command: ' "$choices"
+        read -r choice || exit 0
+    fi
+    action=${choice%% *}
+    case "$action" in
+        saver) action=screensaver ;;
+    esac
+fi
+case "$action" in
+    screensaver) exec "$app" screensaver ;;
+    santa|lights|garland|ledges|sleigh|tricks|characters|party|potato|flurries|steady|heavy|blizzard|powder|diamond|globe|classic|twinkle|warm|candy|aurora|cascade|rainbow|fireplace|stars|bells|tour|clear|pause|resume|quit) exec "$app" "$action" ;;
+    '') exit 0 ;;
+    *) echo 'Unknown command. Try ./snowfall help' >&2; exit 2 ;;
+esac
