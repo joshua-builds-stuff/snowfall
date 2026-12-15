@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$(dirname "$0")"
+case "$(uname -m)" in
+    aarch64|arm64) app=./snowfall-aarch64 ;;
+    x86_64|amd64) app=./snowfall-x86_64 ;;
+    *) echo "Snowfall supports ARM64 and x86-64 Linux." >&2; exit 1 ;;
+esac
+[ -x "$app" ] || { echo "Missing executable $app. Extract the entire archive." >&2; exit 1; }
+action=${1:-start}
+case "$action" in
+    help|-h|--help)
+        echo 'Usage: ./snowfall [start|menu|status|pause|resume|clear|santa|lights|garland|ledges|sleigh|flurries|steady|heavy|quit|run]'
+        exit 0 ;;
+    run) exec "$app" run ;;
+esac
+: "${XDG_RUNTIME_DIR:?Start Snowfall inside your desktop session}"
+if "$app" status; then
+    case "$action" in
+        status|start) echo 'Snowfall is running. Use ./snowfall menu for controls.'; exit 0 ;;
+    esac
+elif [ "$action" = start ]; then
+    log=$XDG_RUNTIME_DIR/snowfall.log
+    (
+        trap '' HUP
+        exec "$app" run
+    ) </dev/null >"$log" 2>&1 &
+    pid=$!
+    for delay in 1 2 3 4 5 6 7 8 9 10; do
+        sleep .1
+        if "$app" status && grep -q '^Snowfall on ' "$log"; then
+            echo 'Snowfall started. Use ./snowfall menu for controls or ./snowfall quit to stop.'
+            exit 0
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+    done
+    cat "$log" >&2
+    if "$app" status; then echo 'Waiting for a display.'; exit 0; fi
+    exit 1
+else
+    echo 'Snowfall is stopped. Start with ./snowfall' >&2
+    exit 1
+fi
+if [ "$action" = menu ]; then
+    choices='santa     Send Santa now
+lights    Switch between light show and gentle twinkle
+garland   Toggle evergreens and lights
+ledges    Toggle snow on window tops
+sleigh    Toggle occasional sleigh
+flurries  Light snowfall
+steady    Steady snowfall
+heavy     Heavy snowfall
+clear     Clear drifts
+pause     Pause and hide
+resume    Resume snowfall
+quit      Quit Snowfall'
+    if command -v walker >/dev/null 2>&1; then
+        choice=$(printf '%s\n' "$choices" | walker --dmenu) || exit 0
+    else
+        printf '%s\nType a command: ' "$choices"
+        read -r choice || exit 0
+    fi
+    action=${choice%% *}
+fi
+case "$action" in
+    santa|lights|garland|ledges|sleigh|flurries|steady|heavy|clear|pause|resume|quit) exec "$app" "$action" ;;
+    '') exit 0 ;;
+    *) echo 'Unknown command. Try ./snowfall help' >&2; exit 2 ;;
+esac

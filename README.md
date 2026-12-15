@@ -1,10 +1,10 @@
 # Snowfall
 
-Snowfall puts a transparent, click-through layer of falling snow over ordinary windows on each monitor. Start it by opening **Snowfall.exe** on Windows 11 x64 or **Snowfall.app** on Apple silicon. No installation, sign-in, or network connection is needed.
+Snowfall puts a transparent, click-through layer of falling snow over ordinary windows on each monitor. Start it by opening **Snowfall.exe** on Windows 11 x64 or **Snowfall.app** on macOS with Apple silicon. For Omarchy Linux, extract **Snowfall-Omarchy.tar.gz** and run `./snowfall` in the extracted folder. No installation, sign-in, or network connection is needed.
 
 ## Controls
 
-Click the snowflake in the Windows notification area (check the hidden icons arrow) or the Mac menu bar. The app opens directly into the effect.
+On Linux, use `./snowfall menu` for controls or `./snowfall quit` to stop. See [the Linux quick start](linux/README.txt) for all launcher options. On Windows or macOS, click the snowflake in the Windows notification area (check the hidden icons arrow) or the Mac menu bar. The app opens directly into the effect.
 
 - **Pause and hide** removes the overlay until you resume. **Clear snow** resets all the drifts while flakes keep falling.
 - **Flurries**, **Steady snow**, and **Heavy snow** change the density on every display.
@@ -16,16 +16,17 @@ Click the snowflake in the Windows notification area (check the hidden icons arr
 
 The default is steady snow with all effects enabled. The snowbank grows gradually, stays below 2% of usable screen height, and stops above a visible taskbar or Dock. The overlay uses each display's reported work area. An auto-hidden taskbar or Dock can appear over the snow. Each display has its own breeze and drifts. Display reconfiguration can reset the accumulation.
 
-The app reads window geometry to identify occlusion and full-screen coverage. It does not capture screen images or save window lists. It saves only density and effect choices in the current user's Windows registry under `Software\Snowfall` or Mac user defaults under `local.snowfall.desktop`.
+The app reads window geometry to identify occlusion and full-screen coverage. It does not capture screen images or save window lists. It saves only density and effect choices in the current user's Windows registry under `Software\Snowfall`, Mac user defaults under `local.snowfall.desktop`, or the Linux configuration file `~/.config/snowfall/settings`.
 
 ## Builds
 
-The source uses a shared C++17 simulation and software renderer, plus Win32 or AppKit for presentation. All art is procedural. There are no third-party runtime libraries to install.
+The source uses a shared C++17 simulation and software renderer, plus Win32, AppKit or Wayland for presentation. All art is procedural.
 
 - On Windows 11 x64, install Visual Studio 2022 Build Tools with Desktop development with C++ and a Windows SDK. Run `build-windows.cmd` from the project folder. The output is `dist\Snowfall.exe`. Run `test-windows.cmd` to exercise two hidden surfaces, controls and settings in an isolated registry key.
 - On a Mac with Xcode command-line tools, run `./build-mac.sh` to produce `dist/Snowfall.app` for the host architecture. Run `./test-mac.sh` from a logged-in graphical session to briefly exercise real panels and menu actions in a separate test process.
+- On Omarchy Linux with a C++17 toolchain, pkgconf, wayland, wayland-protocols and nlohmann-json development files, run `./build-linux.sh` for the local architecture. The launcher and executable are in `dist/Snowfall-Omarchy`. Run `./snowfall run` there for foreground diagnostics. Linux uses Wayland layer shell with an empty input region and no keyboard interaction. It reads monitor and client metadata via the local Hyprland socket for fullscreen hiding and window ledges. Stacking is estimated from floating state and focus history. Other compositors with layer shell get the overlay without window tracking.
 
-Both build scripts run the shared engine tests and a native rendering smoke test. The Windows build statically links the C++ runtime. The Windows executable is unsigned. The Mac bundle is ad hoc signed for local use and has no notarization.
+All build scripts run the shared engine tests. Linux adds Hyprland layout tests. Windows and Mac include native rendering smoke tests. The Windows build statically links the C++ runtime. The Windows executable is unsigned. The Mac bundle is ad hoc signed for local use and has no notarization.
 
 ## Live checks
 
