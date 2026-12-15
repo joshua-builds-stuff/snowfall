@@ -15,7 +15,7 @@ namespace {
 constexpr wchar_t overlayClass[]=L"Snowfall.Surface", ownerClass[]=L"Snowfall.Control";
 constexpr wchar_t key[]=L"Software\\Snowfall";
 constexpr UINT trayEvent=WM_APP+10;
-enum Command { Pause=1, Clear, Light, Normal, Heavy, Roofs, Garland, Sleigh, Fly, Quit };
+enum Command { Pause=1, Clear, Light, Normal, Heavy, Roofs, Garland, LightShow, Sleigh, Fly, Quit };
 HINSTANCE instance;
 HWND owner;
 NOTIFYICONDATAW tray{};
@@ -141,6 +141,7 @@ void command(UINT id){
         case Light: case Normal: case Heavy: prefs.intensity=int(id-Light);break;
         case Roofs: prefs.ledges=!prefs.ledges; lastScan={};break;
         case Garland: prefs.greenery=!prefs.greenery;break;
+        case LightShow: prefs.lightShow=!prefs.lightShow;break;
         case Sleigh: prefs.sleigh=!prefs.sleigh;break;
         case Fly: prefs.sleigh=true; for(auto& d:displays)d->storm->sendSleigh();break;
         default:return;
@@ -159,6 +160,8 @@ void menu(){
     CheckMenuRadioItem(m,Light,Heavy,Light+prefs.intensity,MF_BYCOMMAND);
     sep();add(Roofs,L"Snow on window tops",prefs.ledges);
     add(Garland,L"Evergreens and lights",prefs.greenery);
+    add(LightShow,L"Christmas light show",prefs.lightShow);
+    if(!prefs.greenery) EnableMenuItem(m,LightShow,MF_BYCOMMAND|MF_GRAYED);
     add(Sleigh,L"Occasional sleigh",prefs.sleigh);
     add(Fly,L"Send Santa now");sep();add(Quit,L"Quit Snowfall");
     POINT p{};GetCursorPos(&p);SetForegroundWindow(owner);

@@ -29,6 +29,18 @@
     }
     NSMenu *menu=status.menu;
     auto click=[&](int tag){[menu performActionForItemAtIndex:[menu indexOfItemWithTag:tag]];};
+    NSMenuItem *show=[menu itemWithTag:LightShow];
+    assert([show.title isEqualToString:@"Christmas light show"]);
+    bool original=prefs.lightShow;
+    if(!prefs.greenery) click(Garland);
+    assert(show.enabled);
+    click(LightShow);
+    assert(prefs.lightShow!=original && (show.state==NSControlStateValueOn)==prefs.lightShow);
+    int saved=int([NSUserDefaults.standardUserDefaults integerForKey:@"settings"]);
+    assert(Options::unpack(saved).lightShow==prefs.lightShow);
+    click(LightShow);assert(prefs.lightShow==original);
+    click(Garland);assert(!show.enabled);
+    click(Garland);assert(show.enabled);
     click(Pause);assert(paused);
     for(SnowPanel *p in panels)assert(!p.visible);
     click(Pause);assert(!paused);
@@ -36,7 +48,7 @@
     for(SnowPanel *p in panels)assert(((SnowView *)p.contentView)->storm->age<1);
     click(Fly);
     for(SnowPanel *p in panels)assert(((SnowView *)p.contentView)->storm->flight()<.1);
-    puts("PASS Mac panel, animation, bottom edge, pause, resume, clear and sleigh");
+    puts("PASS Mac panel, light show menu, animation, bottom edge, pause, resume, clear and sleigh");
     fflush(stdout);
     click(Quit);
 }

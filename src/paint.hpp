@@ -6,6 +6,49 @@ namespace snow {
 // Both native compositors accept premultiplied BGRA. Keep the overlay
 // transparent outside the shapes, including around antialiased edges.
 using Color=std::uint32_t;
+inline Color blendColor(Color a,Color b,double t) {
+    auto channel=[&](int shift) {
+        return unsigned(((a>>shift)&255)*(1-t)+((b>>shift)&255)*t+.5);
+    };
+    return (channel(16)<<16)|(channel(8)<<8)|channel(0);
+}
+
+struct Bulb { Color color; double power; };
+
+// The index runs up the left strand, across the top and down the right.
+// Crossfade the last second of each six-second pattern into the next.
+inline Bulb christmasLight(int index,int sideCount,int topCount,double time) {
+    constexpr Color festive[]={0xff3356,0xffc239,0x22ed94,0x51bfff,0xff608c,0xffdd75};
+    constexpr Color frost[]={0x52caff,0xd8fbff,0x9b83ff,0x4af7dc};
+    double t=std::fmod(time,24.);
+    double distance=std::abs(index-sideCount-(topCount-1)*.5);
+    auto pulse=[](double cycles) {
+        double peak=.5+.5*std::cos(6.283185307179586*cycles);
+        return peak*peak;
+    };
+    auto pattern=[&](int scene)->Bulb {
+        switch(scene) {
+            case 0: // A multicolored chase around both corners.
+                return {festive[index%6],pulse(index/10.-t*1.25)};
+            case 1: // Pairs of red and green bulbs trade beats.
+                return {(index/2)%2?0x1af595u:0xff2445u,pulse((index/2)*.5-t)};
+            case 2: // Icy waves split at the center and cascade down the sides.
+                return {frost[index%4],pulse(distance/15.-t)};
+            default: { // Scattered golden sparks, staggered along the strand.
+                double spark=pulse(index*.381966+t*(.75+.125*(index%5)));
+                return {index%3?0xffb331u:0xffebafu,spark*spark};
+            }
+        }
+    };
+    int scene=int(t/6);
+    Bulb a=pattern(scene);
+    double fade=t-6*scene-5;
+    if(fade<=0) return a;
+    fade=fade*fade*(3-2*fade);
+    Bulb b=pattern((scene+1)%4);
+    return {blendColor(a.color,b.color,fade),a.power+(b.power-a.power)*fade};
+}
+
 struct Canvas {
     int w,h;
     Color* pixels;
@@ -41,10 +84,12 @@ struct Canvas {
                 put(i,j,c,a*std::clamp(.5+r-std::sqrt(u*u+v*v),0.,1.));
             }
     }
-    void garland(double s,double time) {
+    void garland(double s,double time,bool show) {
         // Local coordinates run along the edge (u) and into the screen (v).
         // Fit whole swags and evenly spaced bulbs to each display.
         enum Edge { Top, Left, Right };
+        int sideCount=std::max(0,int(std::round((h/s-20)/24)));
+        int topCount=std::max(0,int(std::round((w/s-12)/24)));
         for(Edge edge:{Top,Left,Right}) {
             bool top=edge==Top;
             double len=(top?w:h)/s;
@@ -67,16 +112,31 @@ struct Canvas {
             }
             // Leave space at the turns so adjacent strings never double up.
             double start=top?6:20, end=top?len-6:len;
-            int count=int(std::round((end-start)/24));
+            int count=top?topCount:sideCount;
             constexpr Color bulbs[]={0xff6962,0xffd275,0x83e0c7,0xffe7a2};
             for(int i=0;i<count;++i) {
                 double u=start+(i+.5)*(end-start)/count,v=inset(u)+6;
                 double x=X(u,v),y=Y(u,v);
-                Color c=bulbs[(i+int(edge))%4];
                 stroke(u,v-5,u,v,2,0x203831);
-                dot(x,y,6*s,c,.23+.06*std::sin(time*1.4+i+int(edge)),10*s);
-                oval(x,y,(top?2.6:3.6)*s,(top?3.6:2.6)*s,c);
-                dot(x-.5*s,y-s,1.2*s,0xfff7e0);
+                double rx=(top?2.6:3.6)*s,ry=(top?3.6:2.6)*s;
+                if(!show) {
+                    Color c=bulbs[(i+int(edge))%4];
+                    dot(x,y,6*s,c,.23+.06*std::sin(time*1.4+i+int(edge)),10*s);
+                    oval(x,y,rx,ry,c);
+                    dot(x-.5*s,y-s,1.2*s,0xfff7e0);
+                    continue;
+                }
+                int index=edge==Left?sideCount-1-i:sideCount+i+(top?0:topCount);
+                auto bulb=christmasLight(index,sideCount,topCount,time);
+                double p=bulb.power;
+                dot(x,y,(4+3*p)*s,bulb.color,.07+.63*p,10*s);
+                oval(x,y,rx,ry,blendColor(0x201321,bulb.color,.42+.58*p));
+                dot(x-.5*s,y-s,(.75+.95*p)*s,0xfffbe6,.35+.65*p);
+                if(p>.8) {
+                    double glint=(p-.8)*5;
+                    line(x-5*s,y,x+5*s,y,s,0xfff8ce,.65*glint);
+                    line(x,y-6*s,x,y+6*s,s,0xfff8ce,.8*glint);
+                }
             }
         }
     }
@@ -118,7 +178,7 @@ struct Canvas {
     void draw(const Storm& state,Options opt) {
         clear();
         double s=state.scale;
-        if(opt.greenery) garland(s,state.time);
+        if(opt.greenery) garland(s,state.time,opt.lightShow);
         double f=state.flight();
         if(opt.sleigh && f>=0 && f<=1)
             santa(-100*s+(w+200*s)*f,h*.22+std::sin(8*f)*h*.052,s,state.time);

@@ -99,7 +99,7 @@ static snow::Rect desktopRect(NSRect r){
 }
 @end
 
-enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,Sleigh,Fly,Quit};
+enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,LightShow,Sleigh,Fly,Quit};
 @interface SnowApp : NSObject<NSApplicationDelegate> {
     NSStatusItem *status;
     NSMutableArray<SnowPanel *> *panels;
@@ -121,7 +121,7 @@ enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,Sleigh,Fly,Quit};
     NSMenu *menu=[NSMenu new];
     menu.autoenablesItems=NO;
     NSArray *titles=@[@"Pause and hide",@"Clear snow",@"Flurries",@"Steady snow",@"Heavy snow",
-        @"Snow on window tops",@"Evergreens and lights",@"Occasional sleigh",@"Send Santa now",@"Quit Snowfall"];
+        @"Snow on window tops",@"Evergreens and lights",@"Christmas light show",@"Occasional sleigh",@"Send Santa now",@"Quit Snowfall"];
     for(int i=Pause;i<=Quit;i++){
         if(i==Light||i==Roofs||i==Quit)[menu addItem:NSMenuItem.separatorItem];
         NSMenuItem *item=[menu addItemWithTitle:titles[i-1] action:@selector(choose:) keyEquivalent:i==Quit?@"q":@""];
@@ -144,6 +144,8 @@ enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,Sleigh,Fly,Quit};
     for(int i=Light;i<=Heavy;i++) [menu itemWithTag:i].state=(i-Light==prefs.intensity)?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Roofs].state=prefs.ledges?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Garland].state=prefs.greenery?NSControlStateValueOn:NSControlStateValueOff;
+    [menu itemWithTag:LightShow].enabled=prefs.greenery;
+    [menu itemWithTag:LightShow].state=prefs.lightShow?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Sleigh].state=prefs.sleigh?NSControlStateValueOn:NSControlStateValueOff;
 }
 -(void)choose:(NSMenuItem *)sender {
@@ -153,6 +155,7 @@ enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,Sleigh,Fly,Quit};
         case Light:case Normal:case Heavy:prefs.intensity=int(sender.tag-Light);break;
         case Roofs:prefs.ledges=!prefs.ledges;break;
         case Garland:prefs.greenery=!prefs.greenery;break;
+        case LightShow:prefs.lightShow=!prefs.lightShow;break;
         case Sleigh:prefs.sleigh=!prefs.sleigh;break;
         case Fly:prefs.sleigh=true; for(NSPanel *p in panels)((SnowView *)p.contentView)->storm->sendSleigh();break;
         case Quit:[NSApp terminate:nil];return;

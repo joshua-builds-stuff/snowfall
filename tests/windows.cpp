@@ -30,6 +30,8 @@ int main(){
     }
     command(Pause);assert(paused);
     command(Pause);assert(!paused);
+    assert(prefs.lightShow);
+    command(LightShow);assert(!prefs.lightShow && prefs.greenery);
     command(Clear);command(Heavy);command(Roofs);command(Garland);command(Sleigh);
     assert(!prefs.ledges && !prefs.greenery && !prefs.sleigh && prefs.intensity==2);
     command(Fly);
@@ -40,11 +42,11 @@ int main(){
     }
     DWORD value=0,n=sizeof value;
     assert(RegGetValueW(HKEY_CURRENT_USER,key,L"Settings",RRF_RT_REG_DWORD,nullptr,&value,&n)==ERROR_SUCCESS);
-    assert(int(value)==prefs.pack());
+    assert(int(value)==prefs.pack() && !Options::unpack(int(value)).lightShow);
     assert(RegOverridePredefKey(HKEY_CURRENT_USER,nullptr)==ERROR_SUCCESS);
     RegCloseKey(scratch);
     assert(RegDeleteTreeW(HKEY_CURRENT_USER,name.c_str())==ERROR_SUCCESS);
     command(Quit);
     assert(displays.empty()&&!IsWindow(owner));
-    puts("PASS Windows two hidden surfaces, styles, no activation, controls, preferences and quit");
+    puts("PASS Windows two hidden surfaces, styles, no activation, controls, light show preferences and quit");
 }

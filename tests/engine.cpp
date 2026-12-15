@@ -8,6 +8,7 @@ static void checkGarland(int w,int h,double scale) {
     std::vector<Color> pixels(w*h);
     Canvas canvas{w,h,pixels.data()};
     Options opt;
+    opt.lightShow=false; // Check every bulb in the always-lit twinkle mode.
     canvas.draw(still,opt);
     auto checkEdge=[&](int length,auto sample){
         int lastLight=0;
@@ -27,12 +28,50 @@ static void checkGarland(int w,int h,double scale) {
     checkEdge(h,[&](int u,int v){return pixels[u*w+v];});
     checkEdge(h,[&](int u,int v){return pixels[u*w+w-1-v];});
     assert(!pixels[(h/2)*w+w/2] && !pixels[(h-1)*w+w/2]);
+    opt.lightShow=true;
+    canvas.draw(still,opt);
+    auto first=pixels;
+    still.time=.4;
+    canvas.draw(still,opt);
+    int left=0,top=0,right=0;
+    for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+        int i=y*w+x;
+        if(first[i]==pixels[i]) continue;
+        if(y<32*scale) ++top;
+        else if(x<32*scale) ++left;
+        else if(x>w-32*scale) ++right;
+        else assert(false);
+    }
+    assert(left>100 && top>100 && right>100);
     opt.greenery=false;
     canvas.draw(still,opt);
     assert(std::all_of(pixels.begin(),pixels.end(),[](Color p){return p==0;}));
 }
 
+static void checkShow() {
+    // 40 bulbs per side and 80 across the top, sampled at 30 fps.
+    auto at=[](int i,double t){return christmasLight(i,40,80,t);};
+    for(int i=0;i<160;++i) {
+        double previous=at(i,0).power;
+        for(int frame=1;frame<=720;++frame) {
+            double p=at(i,frame/30.).power;
+            assert(p>=0 && p<=1 && std::abs(p-previous)<.3);
+            previous=p;
+        }
+        for(int t:{6,12,18,24}) {
+            auto a=at(i,t-1e-6),b=at(i,t);
+            assert(a.color==b.color && std::abs(a.power-b.power)<.0001);
+        }
+        assert(at(i,24).color==at(i,0).color && at(i,24).power==at(i,0).power);
+    }
+    // The chase keeps its spacing around corners. Opposing pairs trade beats.
+    for(int i:{39,119}) assert(std::abs(at(i,1).power-at(i+1,1.08).power)<1e-8);
+    assert(at(0,6).power>.99 && at(2,6).power<.01 && at(2,6.5).power>.99);
+    for(int i=0;i<80;++i) assert(at(i,13.2).power==at(159-i,13.2).power);
+}
+
 int main() {
+    checkShow();
     checkGarland(1920,1080,1);
     checkGarland(1080,1920,1.5);
     checkGarland(2560,1080,1.25);
@@ -67,6 +106,9 @@ int main() {
     }
     assert(transparent>int(pixels.size()*.93));
     storm.clear(); assert(storm.age==0 && storm.roofAge(3)==0);
-    for(int v=0;v<32;v++) if((v&3)!=3) assert(Options::unpack(v).pack()==v);
-    puts("PASS: three-edge garland, multi-display clipping, full screen, occlusion, drifts, flight, alpha, preferences");
+    for(int v=0;v<64;v++) if((v&3)!=3) {
+        auto saved=Options::unpack(v);
+        assert(saved.pack()==v && saved.lightShow==(v<32));
+    }
+    puts("PASS: 24-second light show, three-edge garland, multi-display clipping, full screen, occlusion, drifts, flight, alpha, preferences");
 }

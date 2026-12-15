@@ -14,10 +14,14 @@ struct Layout { bool hidden = false; std::vector<Ledge> ledges; };
 struct Options {
     int intensity = 1;
     bool ledges = true, greenery = true, sleigh = true;
-    int pack() const { return intensity | (ledges?4:0) | (greenery?8:0) | (sleigh?16:0); }
+    bool lightShow = true;
+    // Store the opt-out so existing preferences get the show on upgrade.
+    int pack() const {
+        return intensity | (ledges?4:0) | (greenery?8:0) | (sleigh?16:0) | (lightShow?0:32);
+    }
     static Options unpack(int v) {
-        if (v < 0 || v > 31 || (v&3) == 3) return {};
-        return {v&3, bool(v&4), bool(v&8), bool(v&16)};
+        if (v < 0 || v > 63 || (v&3) == 3) return {};
+        return {v&3, bool(v&4), bool(v&8), bool(v&16), !(v&32)};
     }
 };
 
