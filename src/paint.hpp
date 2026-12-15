@@ -42,25 +42,40 @@ struct Canvas {
             }
     }
     void garland(double s,double time) {
-        for (int side=0;side<2;side++) {
-            double len=std::min(w*.24,190*s);
-            auto X=[&](double u){return side?w-u:u;};
-            auto Y=[&](double u){return s*(2+9*std::sin(3.14159*u/len));};
-            for(double u=0;u<len;u+=2*s) {
-                double x=X(u),y=Y(u);
-                line(x,y,X(u+2*s),Y(u+2*s),3*s,0x173831);
-                double r=s*(5+2*std::sin(3.7*u/s));
-                line(x,y,X(u+r),y+r,1.6*s,0x20594a);
-                line(x,y,X(u+r*1.4),y-r*.83,1.8*s,0x477e60);
-                line(x,y,X(u+r),y+.43*r,s,0x80a67a);
+        // Local coordinates run along the edge (u) and into the screen (v).
+        // Fit whole swags and evenly spaced bulbs to each display.
+        enum Edge { Top, Left, Right };
+        for(Edge edge:{Top,Left,Right}) {
+            bool top=edge==Top;
+            double len=(top?w:h)/s;
+            int swags=std::max(1,int(std::round(len/210)));
+            auto inset=[&](double u){
+                double wave=std::sin(3.14159265*swags*u/len);
+                return 5+(top?6:2.5)*wave*wave;
+            };
+            auto X=[&](double u,double v){return top?u*s:edge==Left?v*s:w-v*s;};
+            auto Y=[&](double u,double v){return (top?v:u)*s;};
+            auto stroke=[&](double u,double v,double a,double b,double weight,Color c){
+                line(X(u,v),Y(u,v),X(a,b),Y(a,b),weight*s,c);
+            };
+            for(double u=0;u<len;u+=2) {
+                double v=inset(u),r=5+2*std::sin(3.7*u);
+                stroke(u,v,u+2,inset(u+2),3,0x173831);
+                stroke(u,v,u+r,v+r,1.6,0x20594a);
+                stroke(u,v,u+r*1.4,v-r*.83,1.8,0x477e60);
+                stroke(u,v,u+r,v+.43*r,1,0x80a67a);
             }
-            Color bulbs[]={0xff6962,0xffd275,0x83e0c7,0xffe7a2};
-            for(int i=0;(i*24+10)*s<len;++i) {
-                double u=(i*24+10)*s,x=X(u),y=Y(u)+6*s;
-                Color c=bulbs[(i+side)%4];
-                line(x,y-5*s,x,y,2*s,0x203831);
-                dot(x,y,6*s,c,.23+.06*std::sin(time*1.4+i),10*s);
-                oval(x,y,2.6*s,3.6*s,c);
+            // Leave space at the turns so adjacent strings never double up.
+            double start=top?6:20, end=top?len-6:len;
+            int count=int(std::round((end-start)/24));
+            constexpr Color bulbs[]={0xff6962,0xffd275,0x83e0c7,0xffe7a2};
+            for(int i=0;i<count;++i) {
+                double u=start+(i+.5)*(end-start)/count,v=inset(u)+6;
+                double x=X(u,v),y=Y(u,v);
+                Color c=bulbs[(i+int(edge))%4];
+                stroke(u,v-5,u,v,2,0x203831);
+                dot(x,y,6*s,c,.23+.06*std::sin(time*1.4+i+int(edge)),10*s);
+                oval(x,y,(top?2.6:3.6)*s,(top?3.6:2.6)*s,c);
                 dot(x-.5*s,y-s,1.2*s,0xfff7e0);
             }
         }

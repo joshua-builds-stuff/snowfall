@@ -9,7 +9,7 @@ Click the snowflake in the Windows notification area (check the hidden icons arr
 - **Pause and hide** removes the overlay until you resume. **Clear snow** resets all the drifts while flakes keep falling.
 - **Flurries**, **Steady snow**, and **Heavy snow** change the density on every display.
 - **Snow on window tops** adds a shallow ridge to exposed window edges. Moving a window carries its snow with it. A completely covered or minimized window can lose its snow.
-- **Evergreens and lights** puts small swags in the upper corners. **Occasional sleigh** sends Santa across shortly after launch and every few minutes. **Send Santa now** turns this on and starts a pass.
+- **Evergreens and lights** frames the full top and both sides of each display with evergreen garland and twinkling bulbs. **Occasional sleigh** sends Santa across shortly after launch and every few minutes. **Send Santa now** turns this on and starts a pass.
 - **Quit Snowfall** exits the app. It does not register itself to run at login.
 
 The default is steady snow with all three effects enabled. The snowbank grows gradually, stays below 2% of usable screen height, and stops above a visible taskbar or Dock. The overlay uses each display's reported work area. An auto-hidden taskbar or Dock can appear over the snow. Each display has its own breeze and drifts. Display reconfiguration can reset the accumulation.
