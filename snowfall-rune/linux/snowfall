@@ -11,7 +11,7 @@ esac
 action=${1:-start}
 case "$action" in
     help|-h|--help) exec "$app" help ;;
-    run|screensaver|saver|status) shift || true; exec "$app" "$@" ;;
+    run|screensaver|saver|status) exec "$app" "$@" ;;
     start)
         exec "$app" start
         ;;

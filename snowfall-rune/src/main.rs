@@ -273,12 +273,16 @@ fn handle_ipc_command(
             if let Ok(mut cfg) = shared.lock() {
                 cfg.paused = true;
             }
+            if let Some(prev) = saver_was_paused.as_mut() {
+                *prev = true;
+            }
             changed = true;
         }
         "resume" => {
             if let Ok(mut cfg) = shared.lock() {
                 cfg.paused = false;
             }
+            *saver_was_paused = None;
             changed = true;
         }
         "saver-begin" => {

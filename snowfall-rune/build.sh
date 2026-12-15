@@ -11,7 +11,8 @@ cargo test
 cargo build --release
 out=../dist/Snowfall-Rune
 mkdir -p "$out"
-install -m 0755 "target/release/snowfall-rune" "$out/snowfall-rune-$arch"
+target_dir=${CARGO_TARGET_DIR:-target}
+install -m 0755 "$target_dir/release/snowfall-rune" "$out/snowfall-rune-$arch"
 install -m 0755 linux/snowfall "$out/snowfall"
 install -m 0644 linux/README.txt "$out/README.txt"
 echo "Built $out/snowfall-rune-$arch"

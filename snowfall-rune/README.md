@@ -14,7 +14,7 @@ the C++ Omarchy build.
   bulbs with bloom and glints, eleven light modes, seven weather styles,
   sculpted snowbanks, and Santa with his reindeer.
 - Native fullscreen screensaver mode: arctic night sky with aurora,
-  starts and twinkling stars, a distant pine skyline, crisp Rune clock and
+  twinkling stars, a distant pine skyline, crisp Rune clock and
   date, hidden cursor, and dismissal on any key, click, tap, or pointer
   movement. Use `--backdrop frost` for a frosted twilight over the live
   desktop, or `--backdrop clear` for snow over a transparent layer.
