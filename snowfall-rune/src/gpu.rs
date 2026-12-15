@@ -47,19 +47,10 @@ impl Prim {
         }
     }
 
-    fn bulb(
-        x: f32,
-        y: f32,
-        rx: f32,
-        ry: f32,
-        halo: f32,
-        power: f32,
-        rgb: Rgb,
-        glow: f32,
-    ) -> Self {
+    fn bulb(x: f32, y: f32, radii: [f32; 2], halo: f32, power: f32, rgb: Rgb, glow: f32) -> Self {
         Self {
             p0: [x, y, halo, power],
-            p1: [rx, ry, 0.0, 2.0],
+            p1: [radii[0], radii[1], 0.0, 2.0],
             color: [rgb.0, rgb.1, rgb.2, glow],
         }
     }
@@ -76,24 +67,32 @@ struct BankInst {
 pub struct SharedConfig {
     pub options: Options,
     pub paused: bool,
+    pub saver_active: bool,
     pub backdrop: Backdrop,
     pub screensaver: bool,
     pub clear_seq: u64,
     pub sleigh_seq: u64,
+    pub party_seq: u64,
     pub snapshot: Snapshot,
     pub snapshot_seq: u64,
     pub quit_requested: bool,
 }
 
 impl SharedConfig {
+    pub fn hidden_by_user(&self) -> bool {
+        self.paused || self.saver_active
+    }
+
     pub fn new(options: Options, screensaver: bool, backdrop: Backdrop) -> Self {
         Self {
             options,
             paused: false,
+            saver_active: false,
             backdrop,
             screensaver,
             clear_seq: 0,
             sleigh_seq: 0,
+            party_seq: 0,
             snapshot: Snapshot::default(),
             snapshot_seq: 0,
             quit_requested: false,
@@ -107,6 +106,7 @@ pub struct OverlayState {
     pub show_clock: bool,
     pub clock_time: String,
     pub clock_date: String,
+    pub slow_animation: bool,
     pub start_anchor: Option<(f32, f32)>,
     pub launched_at: std::time::Instant,
     pub shared: Arc<Mutex<SharedConfig>>,
@@ -120,6 +120,7 @@ impl OverlayState {
             show_clock,
             clock_time,
             clock_date,
+            slow_animation: false,
             start_anchor: None,
             launched_at: std::time::Instant::now(),
             shared,
@@ -153,7 +154,9 @@ pub fn format_local_clock() -> (String, String) {
             &tm,
         )
     };
-    let time_s = String::from_utf8_lossy(&tbuf[..tlen]).trim_start_matches('0').to_string();
+    let time_s = String::from_utf8_lossy(&tbuf[..tlen])
+        .trim_start_matches('0')
+        .to_string();
     let date_s = String::from_utf8_lossy(&dbuf[..dlen]).to_string();
     (time_s, date_s)
 }
@@ -221,7 +224,7 @@ impl Pipelines {
                 module: &shader,
                 entry_point: Some("fs_bg"),
                 compilation_options: Default::default(),
-                targets: &[target.clone()],
+                targets: std::slice::from_ref(&target),
             }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,
@@ -251,7 +254,7 @@ impl Pipelines {
                 module: &shader,
                 entry_point: Some("fs_prim"),
                 compilation_options: Default::default(),
-                targets: &[target.clone()],
+                targets: std::slice::from_ref(&target),
             }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
@@ -495,7 +498,7 @@ fn push_bulbs(out: &mut Vec<Prim>, w: f64, h: f64, time: f64, mode: u8, potato: 
                 let c = TWINKLE[((i + edge) as usize) % 4];
                 let glow = (0.30 + 0.10 * (time * 1.4 + i as f64 + edge as f64).sin()) as f32;
                 let halo = if potato { 10.0 } else { 18.0 };
-                out.push(Prim::bulb(x, y, rx, ry, halo, 0.72, c, glow));
+                out.push(Prim::bulb(x, y, [rx, ry], halo, 0.72, c, glow));
             } else {
                 let index = if edge == 1 {
                     side_count - 1 - i
@@ -503,106 +506,19 @@ fn push_bulbs(out: &mut Vec<Prim>, w: f64, h: f64, time: f64, mode: u8, potato: 
                     side_count + i + if top { 0 } else { top_count }
                 };
                 let b = christmas_light(index, side_count, top_count, time, mode);
-                let halo = if potato { 6.0 + 6.0 * b.power } else { 14.0 + 14.0 * b.power };
+                let halo = if potato {
+                    6.0 + 6.0 * b.power
+                } else {
+                    14.0 + 14.0 * b.power
+                };
                 let glow = 0.10 + 0.72 * b.power;
-                out.push(Prim::bulb(x, y, rx, ry, halo, b.power, b.color, glow));
+                out.push(Prim::bulb(x, y, [rx, ry], halo, b.power, b.color, glow));
             }
         }
     }
 }
 
-fn push_santa(out: &mut Vec<Prim>, x: f64, y: f64, t: f64) {
-    const RED: Rgb = Rgb::hex(0xb42134);
-    const GOLD: Rgb = Rgb::hex(0xffce71);
-    const DEER: Rgb = Rgb::hex(0x874531);
-    const FUR: Rgb = Rgb::hex(0xfff6e4);
-    const GREEN: Rgb = Rgb::hex(0x41744f);
-    const SKIN: Rgb = Rgb::hex(0xf3b68b);
-    const DARK: Rgb = Rgb::hex(0x422d28);
-    const ANTLER: Rgb = Rgb::hex(0x583224);
-
-    let stroke = |out: &mut Vec<Prim>, u: f64, v: f64, a: f64, b: f64, d: f32, c: Rgb| {
-        out.push(Prim::capsule(
-            (x + u) as f32,
-            (y + v) as f32,
-            (x + a) as f32,
-            (y + b) as f32,
-            d,
-            c,
-            1.0,
-        ));
-    };
-    let shape = |out: &mut Vec<Prim>, u: f64, v: f64, rx: f32, ry: f32, c: Rgb| {
-        out.push(Prim::oval((x + u) as f32, (y + v) as f32, rx, ry, c, 1.0, 0.75));
-    };
-
-    // Glowing gold stardust trail
-    for k in 0..16 {
-        let sx = (x - (28.0 + 5.2 * k as f64)) as f32;
-        let sy = (y + (11.0 + 4.5 * (k as f64 * 0.8 + t * 3.2).sin())) as f32;
-        let a = (0.85 - k as f32 * 0.05).max(0.05);
-        out.push(Prim::oval(sx, sy, 3.5, 3.5, GOLD, a * 0.35, 3.0));
-        out.push(Prim::oval(sx, sy, 1.2, 1.2, Rgb::hex(0xfff4c2), a, 0.8));
-    }
-
-    // Sleigh runners & struts
-    stroke(out, -19.0, 15.0, 18.0, 15.0, 2.0, GOLD);
-    stroke(out, 18.0, 15.0, 23.0, 11.0, 2.0, GOLD);
-    stroke(out, -10.0, 10.0, -12.0, 15.0, 2.0, GOLD);
-    stroke(out, 12.0, 10.0, 10.0, 15.0, 2.0, GOLD);
-
-    // Sack + Santa
-    shape(out, -14.0, -3.0, 10.0, 11.0, GREEN);
-    shape(out, 2.0, -6.0, 10.0, 13.0, RED);
-    shape(out, 4.0, -18.0, 6.0, 6.0, SKIN);
-    shape(out, 6.0, -14.0, 6.0, 6.0, FUR);
-    stroke(out, -2.0, -22.0, 7.0, -23.0, 6.0, RED);
-    stroke(out, -2.0, -22.0, -9.0, -18.0, 4.0, RED);
-    shape(out, -10.0, -17.0, 2.5, 2.5, FUR);
-    stroke(out, -2.0, -20.0, 10.0, -21.0, 2.5, FUR);
-    shape(out, 8.0, -18.0, 1.0, 1.0, DARK);
-
-    // Sleigh body + gold trim + reins
-    stroke(out, -19.0, 2.0, 15.0, 2.0, 16.0, RED);
-    stroke(out, -23.0, -6.0, -18.0, 4.0, 6.0, RED);
-    stroke(out, 15.0, 3.0, 20.0, -4.0, 5.0, RED);
-    stroke(out, -20.0, 0.0, 17.0, 0.0, 2.0, GOLD);
-    stroke(out, 12.0, -7.0, 73.0, -10.0, 1.0, GOLD);
-
-    // Reindeer team (Rudolph in front with glowing red nose!)
-    for i in 0..2 {
-        let a = 39.0 + i as f64 * 31.0;
-        let b = -5.0 - i as f64 * 3.0 + 2.0 * (t * 5.0 + i as f64).sin();
-        let kick = 4.0 * (t * 7.0 + i as f64).sin();
-        shape(out, a, b, 9.0, 5.0, DEER);
-        stroke(out, a + 5.0, b, a + 9.0, b - 9.0, 5.0, DEER);
-        shape(out, a + 11.0, b - 10.0, 5.0, 3.5, DEER);
-        stroke(out, a + 9.0, b - 11.0, a + 5.0, b - 18.0, 1.5, ANTLER);
-        stroke(out, a + 7.0, b - 14.0, a + 2.0, b - 15.0, 1.4, ANTLER);
-        stroke(out, a + 10.0, b - 12.0, a + 11.0, b - 17.0, 1.3, ANTLER);
-        shape(out, a + 12.0, b - 11.0, 1.0, 0.9, FUR);
-        if i == 1 {
-            // Rudolph glowing nose!
-            out.push(Prim::bulb(
-                (x + a + 16.0) as f32,
-                (y + b - 10.0) as f32,
-                2.0,
-                1.8,
-                11.0,
-                0.95,
-                Rgb::hex(0xff3848),
-                0.65,
-            ));
-        } else {
-            shape(out, a + 16.0, b - 10.0, 1.8, 1.6, Rgb::hex(0x412f2a));
-        }
-        shape(out, a - 9.0, b - 2.0, 2.0, 1.7, FUR);
-        for d in [-1.0, 1.0] {
-            stroke(out, a + 5.0 * d, b + 2.0, a + 11.0 * d + kick, b + 8.0, 2.0, DEER);
-            stroke(out, a + 4.0 * d, b + 2.0, a + 6.0 * d - kick, b + 10.0, 1.8, DEER);
-        }
-    }
-}
+mod actors;
 
 fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool) {
     let t = storm.time;
@@ -696,7 +612,7 @@ fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool)
                 if reach > 0.08 {
                     let radius = (1.0 + 7.0 * reach) as f32;
                     for i in 0..3 {
-                        let a = fl.phase + 0.36 * t + i as f64 * 1.047197551196598;
+                        let a = fl.phase + 0.36 * t + i as f64 * std::f64::consts::FRAC_PI_3;
                         let dx = radius * a.cos() as f32;
                         let dy = radius * a.sin() as f32;
                         out.push(Prim::capsule(
@@ -762,22 +678,31 @@ pub struct SnowCompositor {
     banks: Vec<BankInst>,
     last_clear_seq: u64,
     last_sleigh_seq: u64,
+    last_party_seq: u64,
     last_snap_seq: u64,
     last_ledges: Vec<Ledge>,
     roofs_active: bool,
     covered: bool,
-    paused: bool,
     active: bool,
+    last_clock: Option<f64>,
     logged_size: (u32, u32),
     logged_output: bool,
 }
 
 impl SnowCompositor {
-    pub fn new(output_name: String, width: f64, height: f64, seed: u64, shared: Arc<Mutex<SharedConfig>>) -> Self {
+    pub fn new(
+        output_name: String,
+        width: f64,
+        height: f64,
+        seed: u64,
+        shared: Arc<Mutex<SharedConfig>>,
+    ) -> Self {
         let mut storm = Storm::new(width, height, seed);
         // Pre-warm slightly so headless snapshots and initial screensaver frames look alive right away
-        let opt = shared.lock().unwrap().options;
-        let screensaver = shared.lock().unwrap().screensaver;
+        let (opt, screensaver, last_sleigh_seq, last_party_seq) = {
+            let cfg = shared.lock().unwrap();
+            (cfg.options, cfg.screensaver, cfg.sleigh_seq, cfg.party_seq)
+        };
         if screensaver {
             storm.age = 24.0;
             for _ in 0..8 {
@@ -792,13 +717,14 @@ impl SnowCompositor {
             dyn_prims: Vec::with_capacity(4096),
             banks: Vec::with_capacity(32),
             last_clear_seq: 0,
-            last_sleigh_seq: 0,
+            last_sleigh_seq,
+            last_party_seq,
             last_snap_seq: u64::MAX,
             last_ledges: Vec::new(),
             roofs_active: false,
             covered: false,
-            paused: false,
             active: true,
+            last_clock: None,
             logged_size: (0, 0),
             logged_output: false,
         }
@@ -827,25 +753,27 @@ impl Compositor<OverlayState> for SnowCompositor {
             );
         }
 
-        let (opt, paused, backdrop, screensaver, clear_seq, sleigh_seq, snap_opt) = {
+        let (opt, paused, backdrop, screensaver, clear_seq, sleigh_seq, party_seq, snap_opt) = {
             let cfg = self.shared.lock().unwrap();
-            let snap_opt = if cfg.snapshot_seq != self.last_snap_seq {
+            let resized = (self.storm.width - lw as f64).abs() >= 0.5
+                || (self.storm.height - lh as f64).abs() >= 0.5;
+            let snap_opt = if resized || cfg.snapshot_seq != self.last_snap_seq {
                 Some((cfg.snapshot_seq, cfg.snapshot.clone()))
             } else {
                 None
             };
             (
                 cfg.options,
-                cfg.paused,
+                cfg.hidden_by_user(),
                 cfg.backdrop,
                 cfg.screensaver,
                 cfg.clear_seq,
                 cfg.sleigh_seq,
+                cfg.party_seq,
                 snap_opt,
             )
         };
 
-        self.paused = paused;
         self.storm.resize(lw as f64, lh as f64);
 
         if clear_seq != self.last_clear_seq {
@@ -855,6 +783,10 @@ impl Compositor<OverlayState> for SnowCompositor {
         if sleigh_seq != self.last_sleigh_seq {
             self.storm.send_sleigh();
             self.last_sleigh_seq = sleigh_seq;
+        }
+        if party_seq != self.last_party_seq {
+            self.storm.party();
+            self.last_party_seq = party_seq;
         }
         let mut snapshot_changed = false;
         if let Some((seq, snap)) = snap_opt {
@@ -882,7 +814,13 @@ impl Compositor<OverlayState> for SnowCompositor {
         }
 
         let hidden = !screensaver && (paused || self.covered);
-        self.active = !hidden;
+        // Potato mode uses timed polls instead of a continuous display link.
+        let slow = !hidden && opt.potato;
+        if slow && !f.rt.state.slow_animation {
+            f.request_redraw();
+        }
+        f.rt.state.slow_animation = slow;
+        self.active = !hidden && !slow;
 
         // Ensure pipelines match current device and texture format
         let key = f.device_key();
@@ -898,20 +836,20 @@ impl Compositor<OverlayState> for SnowCompositor {
         f.prepare_ui();
 
         if hidden {
+            self.last_clock = None;
             // Paint a clean transparent frame and rest until unpaused/uncovered.
             let clear = f.rt.clear_color();
             f.ui.draw_with(f.encoder, f.target, clear, &mut |_pass, _site| {});
             return;
         }
 
-        // Advance simulation using real dt (capped inside Storm::step).
-        // On frame 0 (e.g. headless --snap), dt == 0.0 -> step a tiny slice if flakes aren't populated yet.
-        let step_dt = if f.dt > 0.0 {
-            f.dt
-        } else if self.storm.flakes.is_empty() {
-            0.033
-        } else {
-            0.0
+        // Rune caps dt on idle wakes. Its wall clock preserves real elapsed
+        // time at the slower cadence, without advancing over a pause.
+        let now = f.rt.clock();
+        let step_dt = match self.last_clock.replace(now) {
+            Some(last) if slow => now - last,
+            _ if f.dt == 0.0 && self.storm.flakes.is_empty() => 0.033,
+            _ => f.dt,
         };
         if step_dt > 0.0 {
             self.storm.step(step_dt, opt);
@@ -929,20 +867,13 @@ impl Compositor<OverlayState> for SnowCompositor {
                 opt.potato,
             );
         }
-        let flight = self.storm.flight();
-        if opt.sleigh && flight > 0.0 && flight < 1.0 {
-            let sx = -100.0 + (lw as f64 + 200.0) * flight;
-            let sy = lh as f64 * 0.22 + (8.0 * flight).sin() * lh as f64 * 0.052;
-            push_santa(&mut self.dyn_prims, sx, sy, self.storm.time);
-        }
+        actors::draw(&mut self.dyn_prims, &self.storm, opt);
         push_weather(&mut self.dyn_prims, &self.storm, opt.intensity, opt.potato);
 
         // Build snowbank instances (ground + window ledges)
         self.banks.clear();
         if self.storm.age > 0.0 {
-            let cap = (lh as f64 * 0.022).min(32.0);
-            let fullness = 1.0 - (-self.storm.age / 36.0).exp();
-            let amp = (cap * fullness) as f32;
+            let amp = self.storm.ground_amplitude() as f32;
             if amp > 0.1 {
                 self.banks.push(BankInst {
                     rect: [0.0, lw, lh, amp + 2.0],

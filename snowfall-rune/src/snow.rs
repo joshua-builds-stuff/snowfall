@@ -177,7 +177,10 @@ pub fn layout(screen: Rect, work: Rect, windows: &[Window], scale: f64) -> Layou
     let mut above: Vec<Rect> = Vec::new();
     for &win in windows {
         let r = win.r;
-        if r.right <= screen.x || r.x >= screen.right || r.bottom <= screen.y || r.y >= screen.bottom
+        if r.right <= screen.x
+            || r.x >= screen.right
+            || r.bottom <= screen.y
+            || r.y >= screen.bottom
         {
             continue;
         }
@@ -322,7 +325,8 @@ fn classic_bulb(index: i32, distance: f64, time: f64) -> Bulb {
                 power: pulse(distance / 15.0 - t),
             },
             _ => {
-                let spark = pulse(index as f64 * 0.381966 + t * (0.75 + 0.125 * (index % 5) as f64));
+                let spark =
+                    pulse(index as f64 * 0.381966 + t * (0.75 + 0.125 * (index % 5) as f64));
                 Bulb {
                     color: if index % 3 != 0 {
                         Rgb::hex(0xffb331)
@@ -374,7 +378,8 @@ pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
         }
         4 => {
             // Aurora
-            let fold = wave(index as f64 / 41.0 - t * 0.12 + 0.22 * wave(index as f64 / 17.0 + t * 0.08));
+            let fold =
+                wave(index as f64 / 41.0 - t * 0.12 + 0.22 * wave(index as f64 / 17.0 + t * 0.08));
             let tint = Rgb::hex(0x9270ff).lerp(Rgb::hex(0x29ffc1), fold as f32);
             let shimmer = wave(index as f64 / 13.0 + t * 0.32);
             Bulb {
@@ -408,7 +413,10 @@ pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
             p -= 7.0 * (p / 7.0).floor();
             let k = p as i32 % 7;
             Bulb {
-                color: SPECTRUM[k.rem_euclid(7) as usize].lerp(SPECTRUM[(k + 1).rem_euclid(7) as usize], (p - p.floor()) as f32),
+                color: SPECTRUM[k.rem_euclid(7) as usize].lerp(
+                    SPECTRUM[(k + 1).rem_euclid(7) as usize],
+                    (p - p.floor()) as f32,
+                ),
                 power: (0.45 + 0.55 * wave(p)) as f32,
             }
         }
@@ -515,6 +523,11 @@ pub struct Storm {
     pub age: f64,
     pub wind_phase: f64,
     pub visit: f64,
+    pub trick: u8,
+    pub trick_seed: f64,
+    pub parade_at: f64,
+    pub parade_x: f64,
+    pub scene: u8,
     rng: Rng,
     pub flakes: Vec<Flake>,
     pub roofs: Vec<Ledge>,
@@ -525,19 +538,28 @@ impl Storm {
     pub fn new(width: f64, height: f64, seed: u64) -> Self {
         let mut rng = Rng::new(seed);
         let wind_phase = rng.next_f64() * TAU;
-        let visit = 12.0 + rng.next_f64() * 8.0;
-        Self {
+        let visit = 10.0 + rng.next_f64() * 6.0;
+        let parade_at = 5.0 + rng.next_f64() * 4.0;
+        let mut storm = Self {
             width: width.max(1.0),
             height: height.max(1.0),
             time: 0.0,
             age: 0.0,
             wind_phase,
             visit,
+            trick: 0,
+            trick_seed: 0.0,
+            parade_at,
+            parade_x: 0.5,
+            scene: 0,
             rng,
             flakes: Vec::new(),
             roofs: Vec::new(),
             banks: Vec::new(),
-        }
+        };
+        storm.plan_flight(visit);
+        storm.plan_parade(parade_at);
+        storm
     }
 
     pub fn resize(&mut self, width: f64, height: f64) {
@@ -579,6 +601,21 @@ impl Storm {
             .unwrap_or(0.0)
     }
 
+    pub fn ground_amplitude(&self) -> f64 {
+        (self.height * 0.02).min(30.0) * (1.0 - (-self.age / 36.0).exp())
+    }
+
+    // Match fs_bank so the performers stand on the local snow surface.
+    pub fn ground_depth(&self, x: f64) -> f64 {
+        let phase = self.wind_phase;
+        self.ground_amplitude()
+            * (0.66
+                + 0.15 * (x * 0.024 + phase).sin()
+                + 0.115 * (x * 0.011 - phase).cos()
+                + 0.05 * (x * 0.077 + phase).sin()
+                + 0.025 * (x * 0.145).cos())
+    }
+
     pub fn clear(&mut self) {
         self.age = 0.0;
         for b in &mut self.banks {
@@ -586,8 +623,27 @@ impl Storm {
         }
     }
 
+    // Pick a different act once per visit, never on individual frames.
+    fn plan_flight(&mut self, when: f64) {
+        self.visit = when;
+        self.trick_seed = self.rng.next_f64();
+        self.trick = 1 + (self.trick + (3.0 * self.rng.next_f64()) as u8) % 4;
+    }
+
+    pub const PARADE_DURATION: f64 = 12.0;
+
+    fn plan_parade(&mut self, when: f64) {
+        self.parade_at = when;
+        self.parade_x = 0.23 + 0.54 * self.rng.next_f64();
+        self.scene = (self.scene + 1 + (2.0 * self.rng.next_f64()) as u8) % 3;
+    }
+
+    pub fn party(&mut self) {
+        self.plan_parade(self.time);
+    }
+
     pub fn send_sleigh(&mut self) {
-        self.visit = self.time;
+        self.plan_flight(self.time);
     }
 
     pub fn flight(&self) -> f64 {
@@ -598,7 +654,12 @@ impl Storm {
         let dt = seconds.clamp(0.0, 0.1);
         self.time += dt;
         if self.time > self.visit + 18.0 {
-            self.visit = self.time + 40.0 + 65.0 * self.rng.next_f64();
+            let next = self.time + 40.0 + 65.0 * self.rng.next_f64();
+            self.plan_flight(next);
+        }
+        if self.time > self.parade_at + Self::PARADE_DURATION {
+            let next = self.time + 24.0 + 42.0 * self.rng.next_f64();
+            self.plan_parade(next);
         }
         let factor = snow_density(opt.intensity);
         self.age = (self.age + dt * factor).min(150.0);
@@ -621,15 +682,18 @@ impl Storm {
                 x: self.rng.next_f64() * w,
                 y: self.rng.next_f64() * h,
                 z,
-                phase: self.rng.next_f64() * 6.283,
+                phase: self.rng.next_f64() * TAU,
                 speed,
                 vx: 0.0,
                 vy: speed,
             });
         }
 
-        let breeze = 9.0 + 13.0 * (self.time * 0.23 + self.wind_phase).sin() + 5.0 * (self.time * 0.61).sin();
-        let squall = 0.5 + 0.5 * (self.time * 1.31 + self.wind_phase + 0.7 * (0.48 * self.time).sin()).sin();
+        let breeze = 9.0
+            + 13.0 * (self.time * 0.23 + self.wind_phase).sin()
+            + 5.0 * (self.time * 0.61).sin();
+        let squall =
+            0.5 + 0.5 * (self.time * 1.31 + self.wind_phase + 0.7 * (0.48 * self.time).sin()).sin();
         let cell_width = w / (2.0 * (w / (2.0 * h)).round().max(1.0));
         let cell_height = h / (h / cell_width).round().max(1.0);
         let shake = 0.5 + 0.5 * (0.81 * self.time + self.wind_phase).cos();
@@ -656,7 +720,9 @@ impl Storm {
                     vy *= 0.47;
                 }
                 6 => {
-                    let u = std::f64::consts::PI * f.x / cell_width + self.wind_phase + 0.4 * (t * 0.6).sin();
+                    let u = std::f64::consts::PI * f.x / cell_width
+                        + self.wind_phase
+                        + 0.4 * (t * 0.6).sin();
                     let v = std::f64::consts::PI * f.y.max(0.0) / cell_height;
                     let current = spin * (0.72 + 0.43 * f.z);
                     vx = 0.42 * vx + current * u.sin() * v.cos();
@@ -690,7 +756,6 @@ impl Storm {
             }
         }
     }
-
 }
 
 #[cfg(test)]
@@ -701,8 +766,16 @@ mod tests {
     fn options_roundtrip() {
         for v in 0..8192 {
             let opt = Options::unpack(v);
-            if opt.pack() == v {
-                assert_eq!(Options::unpack(v).pack(), v);
+            let weather = (v & 3) + if v & 512 != 0 { 4 } else { 0 };
+            let lights = (v >> 5) & 15;
+            if weather < 7 && lights < 11 {
+                assert_eq!(opt.pack(), v);
+                assert_eq!(opt.intensity, weather as u8);
+                assert_eq!(opt.lights, lights as u8);
+                assert_eq!(opt.tricks, v & 1024 == 0);
+                assert_eq!(opt.characters, v & 2048 == 0);
+            } else {
+                assert_eq!(opt, Options::default());
             }
         }
         assert_eq!(Options::unpack(-1), Options::default());
@@ -720,27 +793,65 @@ mod tests {
 
     #[test]
     fn layout_occlusion_and_fullscreen() {
-        let left = Rect { x: -1920.0, y: 0.0, right: 0.0, bottom: 1080.0 };
-        let right = Rect { x: 0.0, y: 0.0, right: 2560.0, bottom: 1440.0 };
-        let work = Rect { x: -1920.0, y: 0.0, right: 0.0, bottom: 1040.0 };
-        let full = Window { id: 1, r: right, maximized: false };
-        let front = Window { id: 2, r: Rect { x: -1000.0, y: 50.0, right: -800.0, bottom: 800.0 }, maximized: false };
-        let back = Window { id: 3, r: Rect { x: -1400.0, y: 200.0, right: 220.0, bottom: 800.0 }, maximized: false };
+        let left = Rect {
+            x: -1920.0,
+            y: 0.0,
+            right: 0.0,
+            bottom: 1080.0,
+        };
+        let right = Rect {
+            x: 0.0,
+            y: 0.0,
+            right: 2560.0,
+            bottom: 1440.0,
+        };
+        let work = Rect {
+            x: -1920.0,
+            y: 0.0,
+            right: 0.0,
+            bottom: 1040.0,
+        };
+        let full = Window {
+            id: 1,
+            r: right,
+            maximized: false,
+        };
+        let front = Window {
+            id: 2,
+            r: Rect {
+                x: -1000.0,
+                y: 50.0,
+                right: -800.0,
+                bottom: 800.0,
+            },
+            maximized: false,
+        };
+        let back = Window {
+            id: 3,
+            r: Rect {
+                x: -1400.0,
+                y: 200.0,
+                right: 220.0,
+                bottom: 800.0,
+            },
+            maximized: false,
+        };
         let a = layout(left, work, &[full, front, back], 1.0);
         assert!(!a.hidden && a.ledges.len() == 3);
         assert_eq!(a.ledges[1].right, 920.0);
         assert_eq!(a.ledges[2].left, 1120.0);
         assert_eq!(a.ledges[2].right, 1920.0);
         assert!(layout(right, right, &[full], 1.0).hidden);
-        let max_win = Window { maximized: true, ..full };
+        let max_win = Window {
+            maximized: true,
+            ..full
+        };
         assert!(!layout(right, right, &[max_win], 1.0).hidden);
     }
 
     #[test]
     fn light_show_continuity() {
-        let matches = |a: Bulb, b: Bulb| {
-            a.color == b.color && (a.power - b.power).abs() < 1e-6
-        };
+        let matches = |a: Bulb, b: Bulb| a.color == b.color && (a.power - b.power).abs() < 1e-6;
         let at = |i: i32, t: f64, m: u8| christmas_light(i, 40, 80, t, m);
         for mode in 1..=10u8 {
             let mut changes = false;
@@ -772,10 +883,7 @@ mod tests {
         const ORDER: [u8; 9] = [6, 3, 7, 9, 2, 5, 4, 8, 1];
         for (k, &mode) in ORDER.iter().enumerate() {
             for i in [0, 40, 79, 119, 159] {
-                assert!(matches(
-                    at(i, 8.0 * k as f64 + 3.0, 10),
-                    at(i, 5.0, mode)
-                ));
+                assert!(matches(at(i, 8.0 * k as f64 + 3.0, 10), at(i, 5.0, mode)));
             }
         }
         for i in 0..160 {
@@ -804,7 +912,13 @@ mod tests {
     #[test]
     fn storm_steps_cleanly() {
         let mut storm = Storm::new(1920.0, 1040.0, 42);
-        storm.set_roofs(vec![Ledge { id: 3, left: 500.0, right: 760.0, y: 100.0, origin: 500.0 }]);
+        storm.set_roofs(vec![Ledge {
+            id: 3,
+            left: 500.0,
+            right: 760.0,
+            y: 100.0,
+            origin: 500.0,
+        }]);
         let opt = Options::default();
         for _ in 0..1200 {
             storm.step(0.05, opt);

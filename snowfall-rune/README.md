@@ -12,7 +12,10 @@ the C++ Omarchy build.
   ledges on exposed window tops.
 - GPU instanced rendering: cached evergreen boughs, volumetric Christmas
   bulbs with bloom and glints, eleven light modes, seven weather styles,
-  sculpted snowbanks, and Santa with his reindeer.
+  sculpted snowbanks, and Santa with his reindeer. Sleigh tricks include
+  barrel rolls, fire trails, present drops and loops. Winter visitors include
+  dancing penguins, a snowman and a raccoon carrying a gift.
+- Potato mode reduces flake counts and targets 12 frames per second.
 - Native fullscreen screensaver mode: arctic night sky with aurora,
   twinkling stars, a distant pine skyline, crisp Rune clock and
   date, hidden cursor, and dismissal on any key, click, tap, or pointer
@@ -36,7 +39,10 @@ runtime; Vulkan drivers provide the wgpu backend.
 ```
 
 `cargo test --offline` exercises the simulation, light choreography,
-preference packing and Hyprland layout fixtures.
+preference packing, Hyprland layout fixtures and failed screensaver startup.
+On an isolated Wayland compositor with layer-shell and Vulkan, run
+`cargo test --offline --test lifecycle -- --include-ignored` to also check
+that a one-second fullscreen saver restores the daemon after normal exit.
 
 ## Controls
 
@@ -47,12 +53,15 @@ snowfall-rune screensaver --backdrop frost
 snowfall-rune screensaver --backdrop clear --no-clock
 snowfall-rune pause | resume | clear
 snowfall-rune santa | party | lights | garland | ledges | sleigh
+snowfall-rune tricks | characters | potato
 snowfall-rune flurries | steady | heavy | blizzard | powder | diamond | globe
 snowfall-rune classic | twinkle | warm | candy | aurora | cascade | rainbow | fireplace | stars | bells | tour
 snowfall-rune quit
 ```
 
-Use `snowfall-rune screensaver --seconds 10` to test unattended.
+Use `snowfall-rune screensaver --seconds 10` to test unattended. The duration
+must be positive and can include fractional seconds. The `party` and `santa`
+commands enable the corresponding visitors and start a new visit immediately.
 
 ## Screensaver integration
 

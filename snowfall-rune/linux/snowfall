@@ -23,6 +23,7 @@ fi
 if [ "$action" = menu ]; then
     choices='screensaver Run the fullscreen screensaver
 santa     Send Santa now
+party     Dance party now
 tour      Lights  · Grand tour
 classic   Lights  · Classic show
 twinkle   Lights  · Gentle twinkle

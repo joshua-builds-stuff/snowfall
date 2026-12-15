@@ -87,8 +87,12 @@ pub fn layout(
         } else {
             let res = m.get("reserved").and_then(Value::as_array);
             (
-                res.and_then(|a| a.first()).and_then(Value::as_f64).unwrap_or(0.0),
-                res.and_then(|a| a.get(1)).and_then(Value::as_f64).unwrap_or(0.0),
+                res.and_then(|a| a.first())
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+                res.and_then(|a| a.get(1))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
             )
         };
         let x = mx + rx;
@@ -141,7 +145,10 @@ pub fn layout(
 
         visible.sort_by_key(|c| {
             let floating = c.get("floating").and_then(Value::as_bool).unwrap_or(false);
-            let focus = c.get("focusHistoryID").and_then(Value::as_i64).unwrap_or(-1);
+            let focus = c
+                .get("focusHistoryID")
+                .and_then(Value::as_i64)
+                .unwrap_or(-1);
             (!floating, if focus < 0 { i64::MAX } else { focus })
         });
 

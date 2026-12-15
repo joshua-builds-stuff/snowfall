@@ -14,16 +14,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rune::{
-    App, AppHandle, AppSpec, Cx, Display, DisplayTarget, El, ExclusiveZone, KeyEvent, KeyPolicy,
-    OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, RunOptions, Tx,
-    WaylandLayer, WindowOptions, WindowSpec, effect, el, text,
+    App, AppHandle, AppSpec, Cx, Display, DisplayEvent, DisplayTarget, El, ExclusiveZone, KeyEvent,
+    KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec,
+    RunOptions, Tx, WaylandLayer, WindowOptions, WindowSpec, effect, el, text,
 };
 
 use crate::gpu::{EFFECT_SLOT, OverlayState, SharedConfig, SnowCompositor};
 use crate::hypr::Snapshot;
 use crate::snow::{Backdrop, LIGHT_MODES, Options, WEATHER_MODES};
 
-type Handles = Arc<Mutex<Vec<OverlayHandle<OverlayState>>>>;
+type Displays = std::collections::BTreeMap<Option<rune::DisplayId>, OverlayHandle<OverlayState>>;
+type Handles = Arc<Mutex<Displays>>;
 
 static SIGNAL_STOP: AtomicBool = AtomicBool::new(false);
 
@@ -44,6 +45,7 @@ Commands:
   resume         Resume the overlay
   clear          Clear the snow drifts
   santa          Send Santa across every display now
+  party          Bring out the winter characters now
   lights         Toggle classic show / gentle twinkle
   garland        Toggle evergreens and lights
   ledges         Toggle snow on window tops
@@ -131,9 +133,12 @@ fn host_view(_: &(), _: &mut Cx<()>) -> El {
     el()
 }
 
-fn overlay_poll(state: &mut OverlayState, _now: f64, _tx: &mut Tx) -> bool {
+fn overlay_poll(state: &mut OverlayState, _now: f64, tx: &mut Tx) -> bool {
+    if state.slow_animation {
+        tx.wake_after(Duration::from_millis(83));
+    }
     if !state.screensaver || !state.show_clock {
-        return false;
+        return state.slow_animation;
     }
     let (time, date) = gpu::format_local_clock();
     let changed = state.clock_time != time || state.clock_date != date;
@@ -141,7 +146,7 @@ fn overlay_poll(state: &mut OverlayState, _now: f64, _tx: &mut Tx) -> bool {
         state.clock_time = time;
         state.clock_date = date;
     }
-    changed
+    changed || state.slow_animation
 }
 
 fn request_quit(state: &mut OverlayState, tx: &mut Tx) {
@@ -191,8 +196,18 @@ fn overlay_view(state: &OverlayState, _cx: &mut Cx<OverlayState>) -> El {
         if state.show_clock {
             let time_style = rune::TextStyle::new(92.0, 300.0).tracking(-2.0);
             let date_style = rune::TextStyle::new(20.0, 400.0).tracking(1.5);
-            let white = rune::Color { r: 0.95, g: 0.975, b: 1.0, a: 0.94 };
-            let soft = rune::Color { r: 0.78, g: 0.87, b: 0.98, a: 0.82 };
+            let white = rune::Color {
+                r: 0.95,
+                g: 0.975,
+                b: 1.0,
+                a: 0.94,
+            };
+            let soft = rune::Color {
+                r: 0.78,
+                g: 0.87,
+                b: 0.98,
+                a: 0.82,
+            };
             root = root.child(
                 rune::col()
                     .key("clock")
@@ -200,7 +215,11 @@ fn overlay_view(state: &OverlayState, _cx: &mut Cx<OverlayState>) -> El {
                     .h_full()
                     .center()
                     .gap(10.0)
-                    .child(text(state.clock_time.as_str()).font(time_style).color(white))
+                    .child(
+                        text(state.clock_time.as_str())
+                            .font(time_style)
+                            .color(white),
+                    )
                     .child(text(state.clock_date.as_str()).font(date_style).color(soft)),
             );
         }
@@ -212,16 +231,16 @@ fn overlay_view(state: &OverlayState, _cx: &mut Cx<OverlayState>) -> El {
 
 fn wake_all(handles: &Handles) {
     let Ok(list) = handles.lock() else { return };
-    for handle in list.iter() {
+    for handle in list.values() {
         handle.update(|_, _| {});
     }
 }
 
 fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
-    if let Some(name) = display.name.as_deref()
-        && snapshot.monitors.iter().any(|m| m.get("name").and_then(|v| v.as_str()) == Some(name))
-    {
-        return name.to_string();
+    // Wayland supplies the connector name directly. A newly connected
+    // monitor may still be missing from the latest Hyprland snapshot.
+    if let Some(name) = display.name.as_deref().filter(|s| !s.is_empty()) {
+        return name.to_owned();
     }
     let logical_w = display.size.0 as f64 / display.scale.max(0.1);
     let logical_h = display.size.1 as f64 / display.scale.max(0.1);
@@ -230,7 +249,11 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
         let Some(name) = m.get("name").and_then(|v| v.as_str()) else {
             continue;
         };
-        let mscale = m.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.0).max(0.1);
+        let mscale = m
+            .get("scale")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0)
+            .max(0.1);
         let raw_w = m.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let raw_h = m.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0);
         // Hyprland reports physical pixel dimensions in `width`/`height`.
@@ -238,7 +261,8 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
         let wy = raw_h / mscale;
         let mx = m.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let my = m.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let score = (wx - logical_w).abs() + (wy - logical_h).abs()
+        let score = (wx - logical_w).abs()
+            + (wy - logical_h).abs()
             + (mx - display.position.0 as f64).abs()
             + (my - display.position.1 as f64).abs();
         if best.as_ref().is_none_or(|(s, _)| score < *s) {
@@ -248,147 +272,36 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
     if let Some((_, name)) = best {
         return name;
     }
-    display
-        .name
-        .clone()
-        .unwrap_or_else(|| format!("DISPLAY-{}", display.position.0))
+    format!("DISPLAY-{}", display.position.0)
 }
 
-fn handle_ipc_command(
-    cmd: &str,
-    shared: &Arc<Mutex<SharedConfig>>,
-    handles: &Handles,
-    app: &AppHandle<()>,
-    saver_was_paused: &mut Option<bool>,
-) {
-    let mut changed = false;
-    let mut save = false;
+/// Apply a daemon command. Temporary screensaver hiding is independent of
+/// the user's pause setting, including changes made while the saver runs.
+fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
     match cmd {
-        "quit" => {
-            app.quit();
-            return;
-        }
-        "status" => return,
-        "pause" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.paused = true;
-            }
-            if let Some(prev) = saver_was_paused.as_mut() {
-                *prev = true;
-            }
-            changed = true;
-        }
-        "resume" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.paused = false;
-            }
-            *saver_was_paused = None;
-            changed = true;
-        }
-        "saver-begin" => {
-            if saver_was_paused.is_none() {
-                if let Ok(mut cfg) = shared.lock() {
-                    *saver_was_paused = Some(cfg.paused);
-                    cfg.paused = true;
-                }
-                changed = true;
-            }
-        }
-        "saver-end" => {
-            if let Some(prev) = saver_was_paused.take() {
-                if let Ok(mut cfg) = shared.lock() {
-                    cfg.paused = prev;
-                }
-                changed = true;
-            }
-        }
-        "clear" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.clear_seq = cfg.clear_seq.wrapping_add(1);
-            }
-            changed = true;
-        }
+        "pause" => cfg.paused = true,
+        "resume" => cfg.paused = false,
+        "saver-begin" => cfg.saver_active = true,
+        "saver-end" => cfg.saver_active = false,
+        "clear" => cfg.clear_seq = cfg.clear_seq.wrapping_add(1),
         "santa" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.sleigh = true;
-                cfg.sleigh_seq = cfg.sleigh_seq.wrapping_add(1);
-                save_options(cfg.options);
-            }
-            save = false;
-            changed = true;
-        }
-        "lights" => {
-            if let Ok(mut cfg) = shared.lock() {
-                let next = if cfg.options.lights == 1 { 0 } else { 1 };
-                cfg.options.set_lights(next);
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "garland" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.greenery = !cfg.options.greenery;
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "ledges" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.ledges = !cfg.options.ledges;
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "sleigh" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.sleigh = !cfg.options.sleigh;
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "tricks" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.tricks = !cfg.options.tricks;
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "characters" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.characters = !cfg.options.characters;
-                save_options(cfg.options);
-            }
-            changed = true;
-        }
-        "potato" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.potato = !cfg.options.potato;
-                save_options(cfg.options);
-            }
-            changed = true;
+            cfg.options.sleigh = true;
+            cfg.sleigh_seq = cfg.sleigh_seq.wrapping_add(1);
         }
         "party" => {
-            if let Ok(mut cfg) = shared.lock() {
-                cfg.options.characters = true;
-                save_options(cfg.options);
-            }
-            changed = true;
+            cfg.options.characters = true;
+            cfg.party_seq = cfg.party_seq.wrapping_add(1);
         }
-        other => {
-            if let Ok(mut cfg) = shared.lock() {
-                if cfg.options.select(other) {
-                    save_options(cfg.options);
-                    changed = true;
-                } else {
-                    save = false;
-                }
-            }
-        }
+        "lights" => cfg.options.set_lights(u8::from(cfg.options.lights != 1)),
+        "garland" => cfg.options.greenery = !cfg.options.greenery,
+        "ledges" => cfg.options.ledges = !cfg.options.ledges,
+        "sleigh" => cfg.options.sleigh = !cfg.options.sleigh,
+        "tricks" => cfg.options.tricks = !cfg.options.tricks,
+        "characters" => cfg.options.characters = !cfg.options.characters,
+        "potato" => cfg.options.potato = !cfg.options.potato,
+        other => return cfg.options.select(other),
     }
-    if changed {
-        let _ = save;
-        wake_all(handles);
-    }
+    true
 }
 
 fn spawn_control_thread(
@@ -399,24 +312,28 @@ fn spawn_control_thread(
     stop: Arc<AtomicBool>,
 ) {
     std::thread::spawn(move || {
-        let mut saver_was_paused: Option<bool> = None;
         let mut buf = [0u8; 128];
         while !stop.load(Ordering::Relaxed) && !SIGNAL_STOP.load(Ordering::Relaxed) {
             match sock.recv_from(&mut buf) {
                 Ok((n, _peer)) => {
                     let text = String::from_utf8_lossy(&buf[..n]);
                     let cmd = text.trim();
-                    if cmd == "status" {
-                        continue;
-                    } else if !cmd.is_empty() {
-                        handle_ipc_command(
-                            cmd,
-                            &shared,
-                            &handles,
-                            &app,
-                            &mut saver_was_paused,
-                        );
+                    if cmd == "quit" {
+                        app.quit();
+                        break;
                     }
+                    let updated = {
+                        let mut cfg = shared.lock().unwrap();
+                        let previous = cfg.options;
+                        if !apply_command(&mut cfg, cmd) {
+                            continue;
+                        }
+                        (previous != cfg.options).then_some(cfg.options)
+                    };
+                    if let Some(options) = updated {
+                        save_options(options);
+                    }
+                    wake_all(&handles);
                 }
                 Err(e)
                     if e.kind() == std::io::ErrorKind::WouldBlock
@@ -435,11 +352,7 @@ fn spawn_control_thread(
     });
 }
 
-fn spawn_hypr_scanner(
-    shared: Arc<Mutex<SharedConfig>>,
-    handles: Handles,
-    stop: Arc<AtomicBool>,
-) {
+fn spawn_hypr_scanner(shared: Arc<Mutex<SharedConfig>>, handles: Handles, stop: Arc<AtomicBool>) {
     let Some(sock_path) = hypr::socket_path() else {
         return;
     };
@@ -451,6 +364,10 @@ fn spawn_hypr_scanner(
         let mut last: Option<Snapshot> = if had_initial { Some(initial) } else { None };
         let mut warned = false;
         while !stop.load(Ordering::Relaxed) && !SIGNAL_STOP.load(Ordering::Relaxed) {
+            if shared.lock().unwrap().hidden_by_user() {
+                std::thread::sleep(Duration::from_millis(300));
+                continue;
+            }
             match hypr::scan(&sock_path) {
                 Some(snapshot) => {
                     if last.as_ref() != Some(&snapshot) {
@@ -485,16 +402,93 @@ fn spawn_hypr_scanner(
     });
 }
 
+fn register(
+    handles: &Handles,
+    display: &Display,
+    handle: OverlayHandle<OverlayState>,
+    screensaver: bool,
+) {
+    handle.show();
+    if screensaver {
+        handle.request_keys();
+    }
+    handles.lock().unwrap().insert(display.id.clone(), handle);
+}
+
+fn make_overlay(
+    display: &Display,
+    shared: Arc<Mutex<SharedConfig>>,
+    screensaver: bool,
+    show_clock: bool,
+) -> (OverlaySpec<OverlayState>, OverlayState) {
+    let name = resolve_output_name(display, &shared.lock().unwrap().snapshot);
+    let lw = (display.size.0 as f32 / display.scale.max(0.1) as f32).max(1.0);
+    let lh = (display.size.1 as f32 / display.scale.max(0.1) as f32).max(1.0);
+    let target = display
+        .id
+        .clone()
+        .map_or(DisplayTarget::Primary, DisplayTarget::Id);
+    let state = OverlayState::new(screensaver, show_clock, shared.clone());
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1)
+        ^ (display
+            .id
+            .as_ref()
+            .and_then(rune::DisplayId::raw)
+            .unwrap_or(0))
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let options = OverlayOptions {
+        display: target,
+        placement: Some(OverlayPlacement::FullScreen),
+        input: if screensaver {
+            OverlayInput::All
+        } else {
+            OverlayInput::None
+        },
+        keys: if screensaver {
+            KeyPolicy::Exclusive
+        } else {
+            KeyPolicy::None
+        },
+        ..Default::default()
+    };
+    let spec = OverlaySpec::new("snowfall", (lw, lh), overlay_view)
+        .options(options)
+        .wayland_layer(WaylandLayer::Overlay)
+        .exclusive_zone(if screensaver {
+            ExclusiveZone::Ignore
+        } else {
+            ExclusiveZone::None
+        })
+        .compositor(SnowCompositor::new(
+            name,
+            lw as f64,
+            lh as f64,
+            seed,
+            shared.clone(),
+        ))
+        .on_key(overlay_key)
+        .poll(overlay_poll);
+    (spec, state)
+}
+
 fn run_gui(
     screensaver: bool,
     backdrop: Backdrop,
     show_clock: bool,
-    seconds: Option<f32>,
+    seconds: Option<Duration>,
     control: Option<Arc<UnixDatagram>>,
 ) -> i32 {
     let options = load_options();
-    let shared = Arc::new(Mutex::new(SharedConfig::new(options, screensaver, backdrop)));
-    if let Some(sock_path) = hypr::socket_path()
+    let shared = Arc::new(Mutex::new(SharedConfig::new(
+        options,
+        screensaver,
+        backdrop,
+    )));
+    if backdrop != Backdrop::Night
+        && let Some(sock_path) = hypr::socket_path()
         && let Some(snapshot) = hypr::scan(&sock_path)
         && let Ok(mut cfg) = shared.lock()
     {
@@ -502,85 +496,49 @@ fn run_gui(
         cfg.snapshot_seq = 1;
     }
 
-    let handles: Handles = Arc::new(Mutex::new(Vec::new()));
+    let handles_in: Handles = Arc::new(Mutex::new(Displays::new()));
     let stop = Arc::new(AtomicBool::new(false));
-    let shared_in = shared.clone();
-    let handles_in = handles.clone();
+    let shared_in = shared;
     let stop_in = stop.clone();
 
-    let _ = unsafe {
+    unsafe {
         libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
     };
 
+    // Rune otherwise exits the process directly, skipping saver-end and socket cleanup.
+    rune::orderly_exit();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        rune::run_windows_with_args(RunOptions { accessory: true }, [], move |displays| {
-            let mut app = App::new(AppSpec::new(
-                "Snowfall",
-                (1.0, 1.0),
-                host_init,
-                host_view,
-            ))
-            .windowless();
+        rune::try_run_windows_with_args(RunOptions { accessory: true }, [], move |displays| {
+            let mut app =
+                App::new(AppSpec::new("Snowfall", (1.0, 1.0), host_init, host_view)).windowless();
 
-            let initial_snapshot = shared_in.lock().unwrap().snapshot.clone();
-            for (index, display) in displays.iter().enumerate() {
-                let name = resolve_output_name(display, &initial_snapshot);
-                let lw = (display.size.0 as f32 / display.scale.max(0.1) as f32).max(1.0);
-                let lh = (display.size.1 as f32 / display.scale.max(0.1) as f32).max(1.0);
-                let target = display
-                    .id
-                    .clone()
-                    .map_or(DisplayTarget::Primary, DisplayTarget::Id);
-                let state = OverlayState::new(screensaver, show_clock, shared_in.clone());
-                let seed = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos() as u64)
-                    .unwrap_or(1)
-                    ^ (index as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-                let options = OverlayOptions {
-                    display: target,
-                    placement: Some(OverlayPlacement::FullScreen),
-                    input: if screensaver {
-                        OverlayInput::All
-                    } else {
-                        OverlayInput::None
-                    },
-                    keys: if screensaver {
-                        KeyPolicy::Exclusive
-                    } else {
-                        KeyPolicy::None
-                    },
-                    ..Default::default()
-                };
-                let spec = OverlaySpec::new("snowfall", (lw, lh), overlay_view)
-                    .options(options)
-                    .wayland_layer(WaylandLayer::Overlay)
-                    .exclusive_zone(if screensaver {
-                        ExclusiveZone::Ignore
-                    } else {
-                        ExclusiveZone::None
-                    })
-                    .compositor(SnowCompositor::new(
-                        name,
-                        lw as f64,
-                        lh as f64,
-                        seed,
-                        shared_in.clone(),
-                    ))
-                    .on_key(overlay_key)
-                    .poll(overlay_poll);
-                let handle = app.overlay(spec, state);
-                handle.show();
-                if screensaver {
-                    handle.request_keys();
-                }
-                if let Ok(mut list) = handles_in.lock() {
-                    list.push(handle);
-                }
+            for display in displays {
+                let (spec, state) =
+                    make_overlay(display, shared_in.clone(), screensaver, show_clock);
+                register(&handles_in, display, app.overlay(spec, state), screensaver);
             }
-
             let app_handle = app.handle();
+            let host = app_handle.clone();
+            let outputs = handles_in.clone();
+            let config = shared_in.clone();
+            let app = app.on_displays(move |event, _| match event {
+                DisplayEvent::Removed(display) => {
+                    if let Some(handle) = outputs.lock().unwrap().remove(&display.id) {
+                        handle.close();
+                    }
+                }
+                DisplayEvent::Added(display) => {
+                    let new_display = display.clone();
+                    let shared = config.clone();
+                    let handle = host.overlay(move || {
+                        make_overlay(&new_display, shared, screensaver, show_clock)
+                    });
+                    register(&outputs, display, handle, screensaver);
+                }
+                // Layer-shell reconfigures the surface on geometry changes.
+                DisplayEvent::Changed(_) => {}
+            });
             if let Some(sock) = control {
                 spawn_control_thread(
                     sock,
@@ -590,12 +548,14 @@ fn run_gui(
                     stop_in.clone(),
                 );
             }
-            spawn_hypr_scanner(shared_in.clone(), handles_in.clone(), stop_in.clone());
+            if backdrop != Backdrop::Night {
+                spawn_hypr_scanner(shared_in.clone(), handles_in.clone(), stop_in.clone());
+            }
 
-            if let Some(secs) = seconds {
+            if let Some(duration) = seconds {
                 let app_handle = app_handle.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs_f32(secs.max(0.05)));
+                    std::thread::sleep(duration);
                     app_handle.quit();
                 });
             }
@@ -607,10 +567,7 @@ fn run_gui(
                 std::thread::spawn(move || {
                     while !stop.load(Ordering::Relaxed) {
                         if SIGNAL_STOP.load(Ordering::Relaxed)
-                            || shared
-                                .lock()
-                                .map(|cfg| cfg.quit_requested)
-                                .unwrap_or(false)
+                            || shared.lock().map(|cfg| cfg.quit_requested).unwrap_or(false)
                         {
                             app_handle.quit();
                             break;
@@ -624,12 +581,16 @@ fn run_gui(
                 WindowSpec::from_app("snowfall-host", app)
                     .options(WindowOptions::default().transparent(true).visible(false)),
             ]
-        });
+        })
     }));
 
     stop.store(true, Ordering::Relaxed);
     match result {
-        Ok(()) => 0,
+        Ok(Ok(())) => 0,
+        Ok(Err(error)) => {
+            eprintln!("{error}");
+            1
+        }
         Err(_) => 1,
     }
 }
@@ -680,9 +641,7 @@ fn start_background() -> i32 {
             last_log = content;
         }
         if status_running() && last_log.lines().any(|l| l.starts_with("Snowfall on ")) {
-            println!(
-                "Snowfall started. Use `snowfall-rune pause` or `snowfall-rune quit`."
-            );
+            println!("Snowfall started. Use `snowfall-rune pause` or `snowfall-rune quit`.");
             return 0;
         }
         if let Ok(Some(_)) = child.try_wait() {
@@ -711,6 +670,7 @@ fn run_daemon() -> i32 {
     let lock_path = runtime.join("snowfall.sock.lock");
     let Ok(lock) = OpenOptions::new()
         .create(true)
+        .truncate(false)
         .read(true)
         .write(true)
         .mode(0o600)
@@ -736,46 +696,54 @@ fn run_daemon() -> i32 {
     code
 }
 
-fn run_screensaver(args: &[String]) -> i32 {
+fn parse_saver(args: &[String]) -> Result<(Backdrop, bool, Option<Duration>), String> {
     let mut backdrop = Backdrop::Night;
     let mut show_clock = true;
-    let mut seconds: Option<f32> = None;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
+    let mut seconds = None;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        let (flag, inline) = arg
+            .split_once('=')
+            .map_or((arg, None), |(k, v)| (k, Some(v)));
+        let mut value = || {
+            inline
+                .or_else(|| args.next())
+                .ok_or_else(|| format!("Missing value for {flag}"))
+        };
+        match flag {
+            // Omarchy's manual screensaver menu forwards this positional argument.
+            "force" if inline.is_none() => {}
             "--backdrop" | "-b" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    if let Some(b) = Backdrop::parse(v) {
-                        backdrop = b;
-                    } else {
-                        eprintln!("Unknown backdrop: {v}");
-                        return 2;
-                    }
-                }
+                let v = value()?;
+                backdrop = Backdrop::parse(v).ok_or_else(|| format!("Unknown backdrop: {v}"))?;
             }
-            "--no-clock" => show_clock = false,
-            "--clock" => show_clock = true,
+            "--no-clock" if inline.is_none() => show_clock = false,
+            "--clock" if inline.is_none() => show_clock = true,
             "--seconds" => {
-                i += 1;
-                seconds = args.get(i).and_then(|s| s.parse::<f32>().ok());
+                let v = value()?;
+                seconds = Some(
+                    v.parse::<f64>()
+                        .ok()
+                        .and_then(|s| Duration::try_from_secs_f64(s).ok())
+                        .filter(|d| !d.is_zero())
+                        .ok_or_else(|| format!("Expected positive seconds, got {v:?}"))?,
+                );
             }
-            other if other.starts_with("--backdrop=") => {
-                if let Some(b) = Backdrop::parse(&other["--backdrop=".len()..]) {
-                    backdrop = b;
-                }
-            }
-            other if other.starts_with("--seconds=") => {
-                seconds = other["--seconds=".len()..].parse::<f32>().ok();
-            }
-            _ => {}
+            _ => return Err(format!("Unknown screensaver argument: {arg}")),
         }
-        i += 1;
     }
-    let daemon_running = status_running();
-    if daemon_running {
-        let _ = send_command("saver-begin");
-    }
+    Ok((backdrop, show_clock, seconds))
+}
+
+fn run_screensaver(args: &[String]) -> i32 {
+    let (backdrop, show_clock, seconds) = match parse_saver(args) {
+        Ok(options) => options,
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
+    };
+    let daemon_running = send_command("saver-begin");
     let code = run_gui(true, backdrop, show_clock, seconds, None);
     if daemon_running {
         let _ = send_command("saver-end");
@@ -794,7 +762,11 @@ fn main() {
         "run" => run_daemon(),
         "start" => start_background(),
         "status" => {
-            if status_running() { 0 } else { 1 }
+            if status_running() {
+                0
+            } else {
+                1
+            }
         }
         "screensaver" | "saver" => run_screensaver(&args[2..]),
         "pause" | "resume" | "clear" | "santa" | "lights" | "garland" | "ledges" | "sleigh"
@@ -810,7 +782,9 @@ fn main() {
             let weather = WEATHER_MODES.iter().any(|(k, _)| *k == other);
             let lights = LIGHT_MODES.iter().any(|(k, _)| *k == other);
             if weather || lights {
-                if send_command(other) { 0 } else {
+                if send_command(other) {
+                    0
+                } else {
                     eprintln!("Snowfall is stopped. Start with `snowfall-rune start`.");
                     1
                 }
@@ -821,4 +795,73 @@ fn main() {
         }
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saver_keeps_manual_pause_independent() {
+        for paused in [false, true] {
+            let mut cfg = SharedConfig::new(Options::default(), false, Backdrop::Clear);
+            cfg.paused = paused;
+            assert!(apply_command(&mut cfg, "saver-begin"));
+            assert!(cfg.saver_active);
+            assert!(apply_command(&mut cfg, "saver-end"));
+            assert!(!cfg.saver_active);
+            assert_eq!(cfg.paused, paused);
+
+            apply_command(&mut cfg, "saver-begin");
+            apply_command(&mut cfg, if paused { "resume" } else { "pause" });
+            assert!(cfg.saver_active);
+            apply_command(&mut cfg, "saver-end");
+            assert_eq!(cfg.paused, !paused);
+        }
+    }
+
+    #[test]
+    fn repeated_visits_trigger_even_with_unchanged_settings() {
+        let mut cfg = SharedConfig::new(Options::default(), false, Backdrop::Clear);
+        for cmd in ["characters", "sleigh", "tricks"] {
+            assert!(apply_command(&mut cfg, cmd));
+        }
+        assert!(!cfg.options.characters && !cfg.options.sleigh && !cfg.options.tricks);
+        for n in 1..=2 {
+            assert!(apply_command(&mut cfg, "party"));
+            assert!(apply_command(&mut cfg, "santa"));
+            assert!(cfg.options.characters && cfg.options.sleigh && !cfg.options.tricks);
+            assert_eq!((cfg.party_seq, cfg.sleigh_seq), (n, n));
+        }
+    }
+
+    #[test]
+    fn saver_arguments_require_valid_values() {
+        let parse =
+            |s: &str| parse_saver(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+        assert_eq!(
+            parse("force -b frost --seconds=0.5 --no-clock").unwrap(),
+            (Backdrop::Frost, false, Some(Duration::from_millis(500)))
+        );
+        assert_eq!(
+            parse("--backdrop=clear --seconds 2").unwrap(),
+            (Backdrop::Clear, true, Some(Duration::from_secs(2)))
+        );
+        for args in [
+            "--seconds",
+            "--seconds=",
+            "--seconds nope",
+            "--seconds -1",
+            "--seconds 0",
+            "--seconds inf",
+            "--seconds=NaN",
+            "--seconds 1e25",
+            "--backdrop",
+            "-b invalid",
+            "--backdrop=typo",
+            "--sec 1",
+        ] {
+            assert!(parse(args).is_err(), "{args}");
+        }
+    }
 }

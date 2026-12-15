@@ -82,16 +82,18 @@ fn fs_bg(in: BgOut) -> @location(0) vec4<f32> {
     // Gentle aurora curtains in upper 60%
     let ax = uv.x * 3.8;
     let wave1 = sin(ax * 1.4 + t * 0.14) * 0.07 + sin(ax * 2.9 - t * 0.09) * 0.035;
-    let band1 = exp(-pow((uv.y - (0.24 + wave1)) * 7.5, 2.0));
+    let offset1 = (uv.y - (0.24 + wave1)) * 7.5;
+    let band1 = exp(-offset1 * offset1);
     let curtain1 = 0.55 + 0.45 * sin(uv.x * 22.0 + t * 0.32 + noise2(vec2<f32>(uv.x * 5.0, t * 0.08)) * 4.0);
     let aurora_green = vec3<f32>(0.10, 0.72, 0.56) * band1 * curtain1 * 0.34;
 
     let wave2 = cos(ax * 1.1 - t * 0.11 + 1.3) * 0.08 + sin(ax * 2.1 + t * 0.07) * 0.04;
-    let band2 = exp(-pow((uv.y - (0.17 + wave2)) * 8.5, 2.0));
+    let offset2 = (uv.y - (0.17 + wave2)) * 8.5;
+    let band2 = exp(-offset2 * offset2);
     let curtain2 = 0.5 + 0.5 * cos(uv.x * 16.0 - t * 0.25 + noise2(vec2<f32>(uv.x * 4.0 + 9.0, t * 0.06)) * 3.5);
     let aurora_violet = vec3<f32>(0.36, 0.28, 0.78) * band2 * curtain2 * 0.26;
 
-    col += (aurora_green + aurora_violet) * smoothstep(0.68, 0.08, uv.y);
+    col += (aurora_green + aurora_violet) * (1.0 - smoothstep(0.08, 0.68, uv.y));
 
     // Subtle crisp starfield
     let aspect = g.logical_size.x / max(g.logical_size.y, 1.0);
@@ -103,7 +105,7 @@ fn fs_bg(in: BgOut) -> @location(0) vec4<f32> {
         let offset = (vec2<f32>(hash21(cell + 7.1), hash21(cell + 19.3)) - 0.5) * 0.55;
         let dist = length(f - offset);
         let twinkle = 0.55 + 0.45 * sin(t * (1.5 + rnd * 3.5) + rnd * 60.0);
-        let star = smoothstep(0.14, 0.015, dist) * twinkle * smoothstep(0.78, 0.15, uv.y);
+        let star = (1.0 - smoothstep(0.015, 0.14, dist)) * twinkle * (1.0 - smoothstep(0.15, 0.78, uv.y));
         let tint = mix(vec3<f32>(0.78, 0.89, 1.0), vec3<f32>(1.0, 0.94, 0.82), hash21(cell + 31.7));
         col += tint * star * 0.85;
     }
@@ -175,7 +177,7 @@ fn fs_prim(in: PrimOut) -> @location(0) vec4<f32> {
         let ab = in.p0.zw - in.p0.xy;
         let ap = in.pt - in.p0.xy;
         let l2 = dot(ab, ab);
-        let t = select(0.0, clamp(dot(ap, ab) / l2, 0.0, 1.0), l2 > 1e-6);
+        let t = clamp(dot(ap, ab) / max(l2, 1e-6), 0.0, 1.0);
         let d = length(ap - ab * t);
         let edge = max(in.p1.z, aa);
         let cover = clamp(0.5 + (in.p1.x - d) / edge, 0.0, 1.0);
@@ -315,7 +317,7 @@ fn fs_bank(in: BankOut) -> @location(0) vec4<f32> {
 
     // Crisp icy shading: bright frost rim on top, snowy white middle, cool glacial base
     let top_rim = smoothstep(d - 2.4, d - 0.3, k);
-    let base_shadow = smoothstep(d * 0.32, 0.0, k);
+    let base_shadow = 1.0 - smoothstep(0.0, d * 0.32, k);
     var col = vec3<f32>(0.886, 0.945, 0.980); // #e2f1fa
     col = mix(col, vec3<f32>(0.725, 0.845, 0.925), base_shadow * 0.85); // glacial underside
     col = mix(col, vec3<f32>(0.985, 1.0, 1.0), top_rim); // bright frost crest
