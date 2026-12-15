@@ -1,0 +1,45 @@
+{
+  "docs": {
+    "CHANGELOG.md": {
+      "commit": "a52d916",
+      "content_hash": "b7e98c8420401e25",
+      "last_note": "Collected the changes in the first Linux release.",
+      "product_version": "0.1.0",
+      "revision": 1,
+      "updated": "2026-12-15"
+    },
+    "README.md": {
+      "commit": "a52d916",
+      "content_hash": "1a632873fefbdee3",
+      "last_note": "Added three desktop mockups and platform setup instructions.",
+      "product_version": "0.1.0",
+      "revision": 1,
+      "updated": "2026-12-15"
+    },
+    "docs/implementation.md": {
+      "commit": "a52d916",
+      "content_hash": "2b48dce005f1a40a",
+      "last_note": "Documented the renderer, platform builds and test coverage.",
+      "product_version": "0.1.0",
+      "revision": 1,
+      "updated": "2026-12-15"
+    },
+    "docs/security-audit.md": {
+      "commit": "a52d916",
+      "content_hash": "b75b609a87e76c2a",
+      "last_note": "Recorded two low-severity repository findings.",
+      "product_version": "0.1.0",
+      "revision": 1,
+      "updated": "2026-12-15"
+    },
+    "docs/usability.md": {
+      "commit": "a52d916",
+      "content_hash": "62cbd7f232da13c3",
+      "last_note": "Added step-by-step controls and display checks.",
+      "product_version": "0.1.0",
+      "revision": 1,
+      "updated": "2026-12-15"
+    }
+  },
+  "schema": 1
+}

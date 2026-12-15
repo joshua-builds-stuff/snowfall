@@ -1,39 +1,79 @@
 # Snowfall
 
-Snowfall puts a transparent, click-through layer of falling snow over ordinary windows on each monitor. Start it by opening **Snowfall.exe** on Windows 11 x64 or **Snowfall.app** on macOS with Apple silicon. For Omarchy Linux, extract **Snowfall-Omarchy.tar.gz** and run `./snowfall` in the extracted folder. No installation, sign-in, or network connection is needed.
+**TL;DR** Snowfall adds drifting snow, Christmas lights and a passing sleigh to each display. Click through the flakes to keep working. On Omarchy, [download the Linux package](https://github.com/joshua-builds-stuff/snowfall/releases/download/v0.1.0/Snowfall-Omarchy.tar.gz) and run `./snowfall` after extraction. Windows and macOS users build from source.
 
-## Controls
+<!-- wtfm:revision -->
+> Documents **v0.1.0** (`a52d916`) · Doc revision **1** · Updated 2026-12-15
+> Latest change: Added three desktop mockups and platform setup instructions.
+<!-- /wtfm:revision -->
 
-On Linux, use `./snowfall menu` for controls or `./snowfall quit` to stop. See [the Linux quick start](linux/README.txt) for all launcher options. On Windows or macOS, click the snowflake in the Windows notification area (check the hidden icons arrow) or the Mac menu bar. The app opens directly into the effect.
+## See it in action
 
-- **Pause and hide** removes the overlay until you resume. **Clear snow** resets all the drifts while flakes keep falling.
-- **Flurries**, **Steady snow**, and **Heavy snow** change the density on every display.
-- **Snow on window tops** adds a shallow ridge to exposed window edges. Moving a window carries its snow with it. A completely covered or minimized window can lose its snow.
-- **Evergreens and lights** frames the full top and both sides of each display with evergreen garland and colored bulbs.
-- **Christmas light show** cycles through a multicolor chase, alternating red and green pairs, icy waves and gold sparkles over 24 seconds. Uncheck it for a gentle twinkle. Snowfall remembers the choice. Enable **Evergreens and lights** to use this control.
-- **Occasional sleigh** sends Santa across shortly after launch and every few minutes. **Send Santa now** turns this on and starts a pass.
-- **Quit Snowfall** exits the app. It does not register itself to run at login.
+These three **desktop mockups** illustrate the effect. The wallpaper, files and windows belong to the example desktops. Snowfall draws only the decorations and snow.
 
-The default is steady snow with all effects enabled. The snowbank grows gradually, stays below 2% of usable screen height, and stops above a visible taskbar or Dock. The overlay uses each display's reported work area. An auto-hidden taskbar or Dock can appear over the snow. Each display has its own breeze and drifts. Display reconfiguration can reset the accumulation.
+![Omarchy mockup with snow and a sleigh over a dark Hyprland desktop](docs/images/omarchy.jpg)
 
-The app reads window geometry to identify occlusion and full-screen coverage. It does not capture screen images or save window lists. It saves only density and effect choices in the current user's Windows registry under `Software\Snowfall`, Mac user defaults under `local.snowfall.desktop`, or the Linux configuration file `~/.config/snowfall/settings`.
+**Omarchy Linux** · Use `./snowfall santa` to send the sleigh across every display.
 
-## Builds
+| macOS | Windows 11 |
+| --- | --- |
+| [![macOS mockup showing snowfall over Finder and the Dock](docs/images/macos.jpg)](docs/images/macos.jpg) | [![Windows 11 mockup showing snowfall over File Explorer and the taskbar](docs/images/windows.jpg)](docs/images/windows.jpg) |
+| Open the snowflake in the menu bar. | Open the snowflake in the notification area. |
 
-The source uses a shared C++17 simulation and software renderer, plus Win32, AppKit or Wayland for presentation. All art is procedural.
+## Start on Omarchy
 
-- On Windows 11 x64, install Visual Studio 2022 Build Tools with Desktop development with C++ and a Windows SDK. Run `build-windows.cmd` from the project folder. The output is `dist\Snowfall.exe`. Run `test-windows.cmd` to exercise two hidden surfaces, controls and settings in an isolated registry key.
-- On a Mac with Xcode command-line tools, run `./build-mac.sh` to produce `dist/Snowfall.app` for the host architecture. Run `./test-mac.sh` from a logged-in graphical session to briefly exercise real panels and menu actions in a separate test process.
-- On Omarchy Linux with a C++17 toolchain, pkgconf, wayland, wayland-protocols and nlohmann-json development files, run `./build-linux.sh` for the local architecture. The launcher and executable are in `dist/Snowfall-Omarchy`. Run `./snowfall run` there for foreground diagnostics. Linux uses Wayland layer shell with an empty input region and no keyboard interaction. It reads monitor and client metadata via the local Hyprland socket for fullscreen hiding and window ledges. Stacking is estimated from floating state and focus history. Other compositors with layer shell get the overlay without window tracking.
+Open a terminal in your Hyprland session on Wayland. Download [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/download/v0.1.0/Snowfall-Omarchy.tar.gz) and [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/download/v0.1.0/SHA256SUMS) to the same empty folder. The launcher selects ARM64 or x86-64.
 
-All build scripts run the shared engine tests. Linux adds Hyprland layout tests. Windows and Mac include native rendering smoke tests. The Windows build statically links the C++ runtime. The Windows executable is unsigned. The Mac bundle is ad hoc signed for local use and has no notarization.
+1. Check the archive from that folder. Stop if the result differs from `Snowfall-Omarchy.tar.gz: OK`.
 
-## Live checks
+   ```sh
+   sha256sum -c SHA256SUMS
+   ```
 
-1. Check that each display has flakes, including a secondary screen to the left or above the main display. Try different scale factors.
-2. Click, type, drag and scroll through the snow. Move two overlapping windows and check that drifts follow visible upper edges. Allow about a minute for buildup.
-3. Put a video or app into full screen. Snow should hide there and continue on the other display. Restore the app, then maximize a normal window.
-4. Change density, watch a full light show cycle, switch to gentle twinkle, toggle the decorations, send Santa and clear the snow. Pause, resume and quit. Relaunch to confirm saved settings.
-5. Disconnect and reconnect a monitor and check the overlays after waking from sleep.
+2. Extract both builds and start Snowfall as your normal user.
 
-Full-screen detection relies on window geometry and OS-reported state. Some borderless, always-on-top or custom windows can be misclassified. Window positions are sampled roughly every 150 ms, so a ridge can trail a fast drag. Large or numerous displays increase rendering and memory bandwidth costs. These local builds have not been profiled across multiple physical displays.
+   ```sh
+   tar -xzf Snowfall-Omarchy.tar.gz
+   cd Snowfall-Omarchy
+   ./snowfall
+   ```
+
+3. Run `./snowfall menu` to change effects. Use `./snowfall quit` to stop.
+
+Keep the extracted folder together. The [v0.1.0 release](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v0.1.0) includes Linux binaries only. GitHub's source archives require a build.
+
+## Build on Windows or macOS
+
+Download and extract the [v0.1.0 source](https://github.com/joshua-builds-stuff/snowfall/archive/refs/tags/v0.1.0.zip). Run the command from the source root in Command Prompt on Windows or Terminal on macOS. Open the resulting file to start the effect.
+
+| Platform | Tools | Build | Open |
+| --- | --- | --- | --- |
+| Windows 11 x64 | Visual Studio 2022 Build Tools with Desktop development with C++ and a Windows SDK | `build-windows.cmd` | `dist\Snowfall.exe` |
+| macOS 14 or later | Xcode Command Line Tools | `./build-mac.sh` | `dist/Snowfall.app` |
+
+The Windows executable is unsigned. The Mac build uses a local ad hoc signature and has no notarization. It targets the build machine's architecture.
+
+## Adjust the scene
+
+Snowfall starts with steady snow and all effects on. Each display has its own wind and drifts. Settings apply to all displays. Snowfall hides on fullscreen displays when it can read window state. On Linux this requires Hyprland.
+
+| Task | Windows and macOS | Linux |
+| --- | --- | --- |
+| Hide the overlay | **Pause and hide** | `./snowfall pause` |
+| Bring it back | **Resume snowfall** | `./snowfall resume` |
+| Clear the drifts | **Clear snow** | `./snowfall clear` |
+| Switch between the light show and gentle twinkling | **Christmas light show** | `./snowfall lights` |
+| Send the sleigh | **Send Santa now** | `./snowfall santa` |
+
+Snowfall remembers density and effect choices. It does not start at login. It reads window positions without recording the screen. No account or internet connection is needed to run it.
+
+## Guides
+
+- [Linux launcher reference](linux/README.txt)
+- [Controls, fullscreen behavior and troubleshooting](docs/usability.md)
+- [Builds, architecture and verification limits](docs/implementation.md)
+- [Security checks](docs/security-audit.md) and [release history](CHANGELOG.md)
+
+## License
+
+The repository has no project-wide license file. The bundled Wayland protocol and release dependencies carry their own notices.
