@@ -29,18 +29,29 @@
     }
     NSMenu *menu=status.menu;
     auto click=[&](int tag){[menu performActionForItemAtIndex:[menu indexOfItemWithTag:tag]];};
-    NSMenuItem *show=[menu itemWithTag:LightShow];
-    assert([show.title isEqualToString:@"Christmas light show"]);
-    bool original=prefs.lightShow;
-    if(!prefs.greenery) click(Garland);
-    assert(show.enabled);
-    click(LightShow);
-    assert(prefs.lightShow!=original && (show.state==NSControlStateValueOn)==prefs.lightShow);
+    auto choose=[&](int tag,int n){
+        NSMenu *sub=[menu itemWithTag:tag].submenu;
+        assert(sub && sub.numberOfItems==(tag==SnowMenu?weatherCount:lightCount));
+        [sub performActionForItemAtIndex:n];
+        assert([sub itemAtIndex:n].state==NSControlStateValueOn);
+    };
+    if(prefs.greenery) click(Garland);
+    for(int i=0;i<lightCount;++i) {
+        choose(LightsMenu,i);
+        assert(prefs.greenery && prefs.lights==i);
+    }
+    for(int i=0;i<weatherCount;++i) {
+        choose(SnowMenu,i);
+        assert(prefs.intensity==i);
+    }
+    click(Potato);
+    assert(std::abs(timer.timeInterval-prefs.frameMs()/1000.)<.00001);
+    click(Tricks);
+    click(Characters);
+    click(Parade);
+    assert(prefs.characters);
     int saved=int([NSUserDefaults.standardUserDefaults integerForKey:@"settings"]);
-    assert(Options::unpack(saved).lightShow==prefs.lightShow);
-    click(LightShow);assert(prefs.lightShow==original);
-    click(Garland);assert(!show.enabled);
-    click(Garland);assert(show.enabled);
+    assert(Options::unpack(saved).pack()==prefs.pack());
     click(Pause);assert(paused);
     for(SnowPanel *p in panels)assert(!p.visible);
     click(Pause);assert(!paused);

@@ -11,7 +11,7 @@ esac
 action=${1:-start}
 case "$action" in
     help|-h|--help)
-        echo 'Usage: ./snowfall [start|menu|status|pause|resume|clear|santa|lights|garland|ledges|sleigh|flurries|steady|heavy|quit|run]'
+        echo 'Usage: ./snowfall [start|menu|status|pause|resume|clear|santa|lights|garland|ledges|sleigh|flurries|steady|heavy|blizzard|powder|diamond|globe|classic|twinkle|warm|candy|aurora|cascade|rainbow|fireplace|stars|bells|tour|tricks|characters|party|potato|quit|run]'
         exit 0 ;;
     run) exec "$app" run ;;
 esac
@@ -44,13 +44,31 @@ else
 fi
 if [ "$action" = menu ]; then
     choices='santa     Send Santa now
-lights    Switch between light show and gentle twinkle
+party     Dance party now
+tricks    Toggle Santa tricks
+characters Toggle winter characters
+potato    Toggle Potato mode
+tour      Lights  · Grand tour
+classic   Lights  · Classic show
+twinkle   Lights  · Gentle twinkle
+warm      Lights  · Warm white
+candy     Lights  · Candy cane
+aurora    Lights  · Aurora
+cascade   Lights  · Snow cascade
+rainbow   Lights  · Rainbow chase
+fireplace Lights  · Fireplace
+stars     Lights  · Star sparkle
+bells     Lights  · Christmas bells
 garland   Toggle evergreens and lights
 ledges    Toggle snow on window tops
 sleigh    Toggle occasional sleigh
 flurries  Light snowfall
 steady    Steady snowfall
 heavy     Heavy snowfall
+blizzard  Blizzard
+powder    Powder puff
+diamond   Diamond dust
+globe     Snow globe
 clear     Clear drifts
 pause     Pause and hide
 resume    Resume snowfall
@@ -64,7 +82,7 @@ quit      Quit Snowfall'
     action=${choice%% *}
 fi
 case "$action" in
-    santa|lights|garland|ledges|sleigh|flurries|steady|heavy|clear|pause|resume|quit) exec "$app" "$action" ;;
+    santa|lights|garland|ledges|sleigh|flurries|steady|heavy|blizzard|powder|diamond|globe|classic|twinkle|warm|candy|aurora|cascade|rainbow|fireplace|stars|bells|tour|tricks|characters|party|potato|clear|pause|resume|quit) exec "$app" "$action" ;;
     '') exit 0 ;;
     *) echo 'Unknown command. Try ./snowfall help' >&2; exit 2 ;;
 esac

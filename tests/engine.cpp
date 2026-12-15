@@ -1,6 +1,9 @@
 #include "../src/paint.hpp"
 #include <cassert>
 #include <cstdio>
+#include "weather.hpp"
+#include "lights.hpp"
+#include "sleigh.hpp"
 using namespace snow;
 static void checkGarland(int w,int h,double scale) {
     // No simulation steps, so the only painted pixels belong to the garland.
@@ -8,7 +11,7 @@ static void checkGarland(int w,int h,double scale) {
     std::vector<Color> pixels(w*h);
     Canvas canvas{w,h,pixels.data()};
     Options opt;
-    opt.lightShow=false; // Check every bulb in the always-lit twinkle mode.
+    opt.lights=1; // Check every bulb in the always-lit twinkle mode.
     canvas.draw(still,opt);
     auto checkEdge=[&](int length,auto sample){
         int lastLight=0;
@@ -28,7 +31,7 @@ static void checkGarland(int w,int h,double scale) {
     checkEdge(h,[&](int u,int v){return pixels[u*w+v];});
     checkEdge(h,[&](int u,int v){return pixels[u*w+w-1-v];});
     assert(!pixels[(h/2)*w+w/2] && !pixels[(h-1)*w+w/2]);
-    opt.lightShow=true;
+    opt.lights=0;
     canvas.draw(still,opt);
     auto first=pixels;
     still.time=.4;
@@ -72,6 +75,57 @@ static void checkShow() {
 
 int main() {
     checkShow();
+    checkLights();
+    checkSleigh();
+    checkWeather();
+    for(int mode=0;mode<lightCount;++mode) for(int snow=0;snow<weatherCount;++snow) {
+        Options p;
+        assert(p.select(lightModes[mode].key) && p.lights==mode);
+        assert(p.select(weatherModes[snow].key) && p.intensity==snow);
+        for(int bits=0;bits<64;++bits) {
+            p.greenery=bits&1; p.ledges=bits&2; p.sleigh=bits&4;
+            p.tricks=bits&8; p.characters=bits&16; p.potato=bits&32;
+            auto read=Options::unpack(p.pack());
+            assert(read.pack()==p.pack() && read.lights==mode && read.intensity==snow);
+        }
+    }
+    assert(Options::unpack(-1).pack()==Options{}.pack());
+    assert(Options::unpack(8192).pack()==Options{}.pack());
+    Storm performance(1280,720,1,11);
+    Options test;
+    test.intensity=3;
+    performance.step(.05,test);
+    auto fullCount=performance.flakes.size();
+    test.potato=true;
+    performance.step(.05,test);
+    assert(performance.flakes.size()<=fullCount/3 && test.frameMs()==83);
+    performance.flakes.clear();
+    performance.clear();
+    std::vector<Color> art(1280*720);
+    Canvas surface{1280,720,art.data()};
+    surface.draw(performance,test);
+    auto cached=art;
+    surface.draw(performance,test);
+    assert(art==cached && performance.needles.size()<art.size()/5);
+    test.greenery=test.sleigh=false;
+    for(int i=0;i<3;++i) {
+        performance.paradeNow();
+        performance.time+=5;
+        performance.scene=i;
+        surface.draw(performance,test);
+        assert(std::count_if(art.begin(),art.end(),[](Color p){return p!=0;})>1000);
+        test.characters=false;
+        surface.draw(performance,test);
+        assert(std::all_of(art.begin(),art.end(),[](Color p){return !p;}));
+        test.characters=true;
+    }
+    for(int i=0;i<50;++i) {
+        int last=performance.trick;
+        performance.time=performance.visit+18.1;
+        performance.step(.03,test);
+        assert(performance.visit>=performance.time+40 && performance.visit<=performance.time+105);
+        assert(performance.trick!=last && performance.trick>=1 && performance.trick<=4);
+    }
     checkGarland(1920,1080,1);
     checkGarland(1080,1920,1.5);
     checkGarland(2560,1080,1.25);
@@ -108,7 +162,7 @@ int main() {
     storm.clear(); assert(storm.age==0 && storm.roofAge(3)==0);
     for(int v=0;v<64;v++) if((v&3)!=3) {
         auto saved=Options::unpack(v);
-        assert(saved.pack()==v && saved.lightShow==(v<32));
+        assert(saved.pack()==v && saved.lights==v/32);
     }
-    puts("PASS: 24-second light show, three-edge garland, multi-display clipping, full screen, occlusion, drifts, flight, alpha, preferences");
+    puts("PASS: 11 light modes, 7 snow styles, sleigh tricks, parade, Potato mode, three-edge garland, multi-display clipping, full screen, occlusion, drifts, flight, alpha, preferences");
 }

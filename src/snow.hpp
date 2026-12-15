@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <random>
 #include <vector>
+#include "modes.hpp"
+#include "weather.hpp"
 
 namespace snow {
 using Id = std::uintptr_t;
@@ -11,20 +13,6 @@ struct Rect { double x, y, right, bottom; };
 struct Window { Id id; Rect r; bool maximized = false; };
 struct Ledge { Id id; double left, right, y, origin; };
 struct Layout { bool hidden = false; std::vector<Ledge> ledges; };
-struct Options {
-    int intensity = 1;
-    bool ledges = true, greenery = true, sleigh = true;
-    bool lightShow = true;
-    // Store the opt-out so existing preferences get the show on upgrade.
-    int pack() const {
-        return intensity | (ledges?4:0) | (greenery?8:0) | (sleigh?16:0) | (lightShow?0:32);
-    }
-    static Options unpack(int v) {
-        if (v < 0 || v > 63 || (v&3) == 3) return {};
-        return {v&3, bool(v&4), bool(v&8), bool(v&16), !(v&32)};
-    }
-};
-
 // Coordinates are top-left based. Windows arrive in front-to-back order.
 // Clip a roof against all nearer windows, including ones spanning displays.
 inline Layout layout(Rect screen, Rect work, const std::vector<Window>& windows, double scale) {
@@ -66,18 +54,23 @@ inline Layout layout(Rect screen, Rect work, const std::vector<Window>& windows,
     return out;
 }
 
-struct Flake { double x, y, z, phase, speed; };
 struct Bank { Id id; double age; };
 struct Storm {
     double width, height, scale, time=0, age=0, windPhase, visit;
+    double trickSeed=0, paradeAt=0, paradeX=.5;
+    int trick=0, scene=0;
     std::mt19937 generator;
+    // Top and side strips only. This avoids another full-screen bitmap.
+    mutable std::vector<std::uint32_t> needles;
     std::vector<Flake> flakes;
     std::vector<Ledge> roofs;
     std::vector<Bank> banks;
     double random() { return generator() / 4294967296.; }
     Storm(double w, double h, double s, unsigned seed) :
         width(w), height(h), scale(s), generator(seed) {
-        windPhase=random()*6.28; visit=12+random()*8;
+        windPhase=random()*6.28;
+        planFlight(10+random()*6);
+        planParade(5+random()*4);
     }
     void setRoofs(const std::vector<Ledge>& incoming) {
         roofs=incoming;
@@ -93,37 +86,32 @@ struct Storm {
         return 0;
     }
     void clear() { age=0; for(auto& b:banks) b.age=0; }
-    void sendSleigh() { visit=time; }
+    // Pick once per entrance. Randomness in draw() would make a character
+    // change mid-flight, or flicker on displays with different frame rates.
+    void planFlight(double when) {
+        visit=when;
+        trickSeed=random();
+        trick=1+(trick+int(3*random()))%4;
+    }
+    void sendSleigh() { planFlight(time); }
+    void planParade(double when) {
+        paradeAt=when;
+        paradeX=.23+.54*random();
+        scene=(scene+1+int(random()*2))%3;
+    }
+    void paradeNow() { planParade(time); }
+    static constexpr double paradeDuration=12;
+    double paradeTime() const { return time-paradeAt; }
     double flight() const { return (time-visit)/18.; }
     void step(double seconds, Options opt) {
         double dt=std::clamp(seconds,0.,.1);
         time+=dt;
-        if (time>visit+18) visit=time+100+80*random();
-        double factor=opt.intensity==0?.46:opt.intensity==1?1:1.85;
+        if (time>visit+18) planFlight(time+40+65*random());
+        if (paradeTime()>paradeDuration) planParade(time+24+42*random());
+        double factor=snowDensity(opt.intensity);
         age=std::min(150.,age+dt*factor);
         for (auto& b:banks) b.age=std::min(100.,b.age+dt*factor);
-        auto count=std::size_t(std::clamp(width*height/(scale*scale)*factor/3800.,20.,5500.));
-        if (flakes.size()>count) flakes.resize(count);
-        while(flakes.size()<count) {
-            double z=random();
-            flakes.push_back({random()*width,random()*height,z,random()*6.283,(20+z*56)*(0.8+.4*random())});
-        }
-        double breeze=9+13*std::sin(time*.23+windPhase)+5*std::sin(time*.61);
-        for (auto& f:flakes) {
-            double last=f.y;
-            f.x+=dt*scale*(breeze*(.6+.7*f.z)+std::sin(time*(.7+.5*f.z)+f.phase)*(9+f.z*10));
-            if (f.x<0) f.x+=width;
-            if (f.x>=width) f.x-=width;
-            f.y+=dt*scale*f.speed*(1+.08*std::sin(time*1.4+f.phase));
-            bool landed=f.y>height;
-            if (opt.ledges && f.z<.75) for(auto p:roofs) {
-                if (last<p.y && f.y>=p.y && f.x>=p.left && f.x<=p.right) { landed=true; break; }
-            }
-            if (landed) {
-                // Interior births keep the space under wide windows snowing.
-                f.x=random()*width; f.y=random()<.22?random()*height:-4*scale;
-            }
-        }
+        stepWeather(*this,dt,opt.intensity,opt.ledges,opt.potato);
     }
     double depth(double x, double elapsed, bool roof, double phase) const {
         double u=x/scale;

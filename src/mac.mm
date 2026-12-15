@@ -99,7 +99,8 @@ static snow::Rect desktopRect(NSRect r){
 }
 @end
 
-enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,LightShow,Sleigh,Fly,Quit};
+enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tricks, Fly,
+              Characters, Parade, Potato, Quit, WeatherBase=100, LightsBase=200 };
 @interface SnowApp : NSObject<NSApplicationDelegate> {
     NSStatusItem *status;
     NSMutableArray<SnowPanel *> *panels;
@@ -120,12 +121,25 @@ enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,LightShow,Sleigh,Fly
     status.button.toolTip=@"Snowfall";
     NSMenu *menu=[NSMenu new];
     menu.autoenablesItems=NO;
-    NSArray *titles=@[@"Pause and hide",@"Clear snow",@"Flurries",@"Steady snow",@"Heavy snow",
-        @"Snow on window tops",@"Evergreens and lights",@"Christmas light show",@"Occasional sleigh",@"Send Santa now",@"Quit Snowfall"];
+    NSArray *titles=@[@"Pause and hide",@"Clear snow",@"Snow style",@"Snow on window tops",
+        @"Evergreens and lights",@"Light mode",@"Occasional sleigh",@"Santa tricks",@"Send Santa now",
+        @"Winter characters",@"Dance party now",@"Potato mode",@"Quit Snowfall"];
     for(int i=Pause;i<=Quit;i++){
-        if(i==Light||i==Roofs||i==Quit)[menu addItem:NSMenuItem.separatorItem];
+        if(i==SnowMenu||i==Garland||i==Sleigh||i==Characters||i==Potato||i==Quit)
+            [menu addItem:NSMenuItem.separatorItem];
         NSMenuItem *item=[menu addItemWithTitle:titles[i-1] action:@selector(choose:) keyEquivalent:i==Quit?@"q":@""];
         item.tag=i;item.target=self;
+        if(i!=SnowMenu && i!=LightsMenu) continue;
+        bool lights=i==LightsMenu;
+        NSMenu *choices=[[NSMenu alloc] initWithTitle:item.title];
+        choices.autoenablesItems=NO;
+        for(int n=0;n<(lights?lightCount:weatherCount);++n){
+            const Mode& mode=lights?lightModes[n]:weatherModes[n];
+            NSMenuItem *choice=[choices addItemWithTitle:[NSString stringWithUTF8String:mode.label]
+                action:@selector(choose:) keyEquivalent:@""];
+            choice.tag=(lights?LightsBase:WeatherBase)+n;choice.target=self;
+        }
+        item.submenu=choices;
     }
     status.menu=menu;
     [self checks];
@@ -134,30 +148,48 @@ enum Action {Pause=1,Clear,Light,Normal,Heavy,Roofs,Garland,LightShow,Sleigh,Fly
     [[NSWorkspace sharedWorkspace].notificationCenter addObserver:self selector:@selector(changed:)
         name:NSWorkspaceDidWakeNotification object:nil];
     [self rebuild];
-    timer=[NSTimer timerWithTimeInterval:1./30 target:self selector:@selector(tickTimer:) userInfo:nil repeats:YES];
+    timer=[NSTimer timerWithTimeInterval:prefs.frameMs()/1000. target:self selector:@selector(tickTimer:) userInfo:nil repeats:YES];
     timer.tolerance=.004;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
 }
 -(void)checks {
     NSMenu *menu=status.menu;
     [menu itemWithTag:Pause].title=paused?@"Resume snowfall":@"Pause and hide";
-    for(int i=Light;i<=Heavy;i++) [menu itemWithTag:i].state=(i-Light==prefs.intensity)?NSControlStateValueOn:NSControlStateValueOff;
+    for(int i:{SnowMenu,LightsMenu}) {
+        NSMenu *choices=[menu itemWithTag:i].submenu;
+        int selected=i==SnowMenu?prefs.intensity:prefs.lights;
+        for(NSMenuItem *choice in choices.itemArray)
+            choice.state=choice.tag==selected+(i==SnowMenu?WeatherBase:LightsBase)?NSControlStateValueOn:NSControlStateValueOff;
+    }
     [menu itemWithTag:Roofs].state=prefs.ledges?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Garland].state=prefs.greenery?NSControlStateValueOn:NSControlStateValueOff;
-    [menu itemWithTag:LightShow].enabled=prefs.greenery;
-    [menu itemWithTag:LightShow].state=prefs.lightShow?NSControlStateValueOn:NSControlStateValueOff;
+    [menu itemWithTag:Tricks].state=prefs.tricks?NSControlStateValueOn:NSControlStateValueOff;
+    [menu itemWithTag:Characters].state=prefs.characters?NSControlStateValueOn:NSControlStateValueOff;
+    [menu itemWithTag:Potato].state=prefs.potato?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Sleigh].state=prefs.sleigh?NSControlStateValueOn:NSControlStateValueOff;
 }
 -(void)choose:(NSMenuItem *)sender {
-    switch(sender.tag){
+    if(sender.tag>=WeatherBase && sender.tag<WeatherBase+weatherCount)
+        prefs.intensity=int(sender.tag-WeatherBase);
+    else if(sender.tag>=LightsBase && sender.tag<LightsBase+lightCount)
+        prefs.setLights(int(sender.tag-LightsBase));
+    else switch(sender.tag){
         case Pause:paused=!paused;timer.fireDate=paused?NSDate.distantFuture:NSDate.date;break;
-        case Clear:for(NSPanel *p in panels)((SnowView *)p.contentView)->storm->clear();break;
-        case Light:case Normal:case Heavy:prefs.intensity=int(sender.tag-Light);break;
+        case Clear:for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->clear(); } break;
         case Roofs:prefs.ledges=!prefs.ledges;break;
         case Garland:prefs.greenery=!prefs.greenery;break;
-        case LightShow:prefs.lightShow=!prefs.lightShow;break;
+        case Tricks:prefs.tricks=!prefs.tricks;break;
+        case Characters:prefs.characters=!prefs.characters;break;
+        case Parade:prefs.characters=true; for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->paradeNow(); } break;
+        case Potato:
+            prefs.potato=!prefs.potato;
+            [timer invalidate];
+            timer=[NSTimer timerWithTimeInterval:prefs.frameMs()/1000. target:self selector:@selector(tickTimer:) userInfo:nil repeats:YES];
+            if(paused)timer.fireDate=NSDate.distantFuture;
+            [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+            break;
         case Sleigh:prefs.sleigh=!prefs.sleigh;break;
-        case Fly:prefs.sleigh=true; for(NSPanel *p in panels)((SnowView *)p.contentView)->storm->sendSleigh();break;
+        case Fly:prefs.sleigh=true; for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->sendSleigh(); } break;
         case Quit:[NSApp terminate:nil];return;
     }
     [NSUserDefaults.standardUserDefaults setInteger:prefs.pack() forKey:@"settings"];
