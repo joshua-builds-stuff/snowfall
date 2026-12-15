@@ -78,12 +78,13 @@ struct Display {
     }
     bool covered=false;
 };
+bool sameRect(RECT a,RECT b){return a.left==b.left&&a.top==b.top&&a.right==b.right&&a.bottom==b.bottom;}
+struct MonitorRect{RECT screen,work;};
 std::vector<std::unique_ptr<Display>> displays;
-BOOL CALLBACK addDisplay(HMONITOR monitor,HDC,LPRECT,LPARAM){
+BOOL CALLBACK collectMonitor(HMONITOR monitor,HDC,LPRECT,LPARAM context){
     MONITORINFO mi{}; mi.cbSize=sizeof(mi);
-    auto d=std::make_unique<Display>();
-    if(GetMonitorInfoW(monitor,&mi) && d->create(mi.rcMonitor,mi.rcWork,
-       unsigned(GetTickCount64()+displays.size()*677))) displays.push_back(std::move(d));
+    if(GetMonitorInfoW(monitor,&mi))
+        reinterpret_cast<std::vector<MonitorRect>*>(context)->push_back({mi.rcMonitor,mi.rcWork});
     return TRUE;
 }
 BOOL CALLBACK collect(HWND hwnd,LPARAM context){
@@ -92,6 +93,10 @@ BOOL CALLBACK collect(HWND hwnd,LPARAM context){
     if(pid==GetCurrentProcessId()) return TRUE;
     auto style=GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
     if(style&(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT)) return TRUE;
+    if(style&WS_EX_LAYERED){
+        BYTE alpha=255; DWORD flags=0;
+        if(GetLayeredWindowAttributes(hwnd,nullptr,&alpha,&flags)&&(flags&LWA_ALPHA)&&alpha<8) return TRUE;
+    }
     wchar_t name[128]{};
     GetClassNameW(hwnd,name,128);
     if(!wcscmp(name,L"Progman")||!wcscmp(name,L"WorkerW")||!wcscmp(name,L"Shell_TrayWnd")||
@@ -110,8 +115,24 @@ void tick(){
     lastFrame=now;
     if(paused) return;
     if(refresh){
-        displays.clear();
-        EnumDisplayMonitors(nullptr,nullptr,addDisplay,0);
+        std::vector<MonitorRect> monitors;
+        EnumDisplayMonitors(nullptr,nullptr,collectMonitor,reinterpret_cast<LPARAM>(&monitors));
+        std::vector<std::unique_ptr<Display>> next;
+        for(size_t i=0;i<monitors.size();++i){
+            const auto& m=monitors[i];
+            std::unique_ptr<Display> found;
+            for(auto& d:displays){
+                if(!d||!sameRect(d->screen,m.screen)||!sameRect(d->work,m.work)) continue;
+                double s=GetDpiForWindow(d->window)/96.;
+                if(std::abs(d->storm->scale-(s>0?s:1.))<.01){found=std::move(d);break;}
+            }
+            if(!found){
+                auto d=std::make_unique<Display>();
+                if(d->create(m.screen,m.work,unsigned(GetTickCount64()+i*677))) found=std::move(d);
+            }
+            if(found) next.push_back(std::move(found));
+        }
+        displays.swap(next);
         refresh=false; lastScan={};
     }
     if(now-lastScan>=std::chrono::milliseconds(140)){
@@ -126,29 +147,38 @@ void tick(){
     }
     for(auto& d:displays) {
         if(d->covered) d->hide();
-        else if(!d->render(dt)) {d->hide(); refresh=true;}
+        else if(!d->render(dt)) {d->hide(); d->screen={}; refresh=true;}
     }
 }
 void command(UINT id){
+    auto resume=[&]{
+        if(!paused) return;
+        paused=false; lastScan={}; lastFrame=Clock::now();
+        SetTimer(owner,1,prefs.frameMs(),nullptr);
+    };
     if(id>=WeatherBase && id<WeatherBase+weatherCount) prefs.intensity=int(id-WeatherBase);
     else if(id>=LightsBase && id<LightsBase+lightCount) prefs.setLights(int(id-LightsBase));
     else switch(id){
         case Quit: DestroyWindow(owner);return;
         case Pause:
             paused=!paused;
-            if(paused) for(auto& d:displays) d->hide();
-            lastScan={};lastFrame=Clock::now();
-            SetTimer(owner,1,paused?500:prefs.frameMs(),nullptr);
+            if(paused){
+                for(auto& d:displays) d->hide();
+                KillTimer(owner,1);
+            }else{
+                lastScan={};lastFrame=Clock::now();
+                SetTimer(owner,1,prefs.frameMs(),nullptr);
+            }
             break;
         case Clear: for(auto& d:displays)d->storm->clear();break;
         case Roofs: prefs.ledges=!prefs.ledges; lastScan={};break;
         case Garland: prefs.greenery=!prefs.greenery;break;
         case Tricks:prefs.tricks=!prefs.tricks;break;
         case Characters:prefs.characters=!prefs.characters;break;
-        case Parade:prefs.characters=true;for(auto& d:displays)d->storm->paradeNow();break;
-        case Potato:prefs.potato=!prefs.potato;SetTimer(owner,1,paused?500:prefs.frameMs(),nullptr);break;
+        case Parade:prefs.characters=true;resume();for(auto& d:displays)d->storm->paradeNow();break;
+        case Potato:prefs.potato=!prefs.potato;if(!paused)SetTimer(owner,1,prefs.frameMs(),nullptr);break;
         case Sleigh: prefs.sleigh=!prefs.sleigh;break;
-        case Fly: prefs.sleigh=true; for(auto& d:displays)d->storm->sendSleigh();break;
+        case Fly: prefs.sleigh=true;resume();for(auto& d:displays)d->storm->sendSleigh();break;
         default:return;
     }
     DWORD value=prefs.pack();
@@ -197,7 +227,9 @@ LRESULT CALLBACK control(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
         case trayEvent: if(l==WM_LBUTTONUP||l==WM_RBUTTONUP)menu();return 0;
         case WM_TIMER:tick();return 0;
-        case WM_SETTINGCHANGE:case WM_DISPLAYCHANGE:case WM_POWERBROADCAST:refresh=true;break;
+        case WM_DISPLAYCHANGE:refresh=true;break;
+        case WM_SETTINGCHANGE:if(w==SPI_SETWORKAREA)refresh=true;break;
+        case WM_POWERBROADCAST:if(w==PBT_APMRESUMEAUTOMATIC||w==PBT_APMRESUMESUSPEND)refresh=true;break;
         case WM_DESTROY:
             KillTimer(h,1); Shell_NotifyIconW(NIM_DELETE,&tray);displays.clear(); PostQuitMessage(0);return 0;
     }

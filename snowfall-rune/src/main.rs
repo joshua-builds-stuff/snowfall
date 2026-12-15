@@ -3,15 +3,16 @@ mod hypr;
 mod snow;
 
 use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::io::AsRawFd;
-use std::os::unix::net::UnixDatagram;
+use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune::{
     App, AppHandle, AppSpec, Cx, Display, DisplayEvent, DisplayTarget, El, ExclusiveZone, KeyEvent,
@@ -27,9 +28,44 @@ type Displays = std::collections::BTreeMap<Option<rune::DisplayId>, OverlayHandl
 type Handles = Arc<Mutex<Displays>>;
 
 static SIGNAL_STOP: AtomicBool = AtomicBool::new(false);
+static SIGNAL_PIPE_WR: AtomicI32 = AtomicI32::new(-1);
 
 extern "C" fn on_signal(_: libc::c_int) {
     SIGNAL_STOP.store(true, Ordering::Relaxed);
+    let fd = SIGNAL_PIPE_WR.load(Ordering::Acquire);
+    if fd >= 0 {
+        let b = [1u8; 1];
+        unsafe {
+            libc::write(fd, b.as_ptr().cast(), 1);
+        }
+    }
+}
+
+fn make_pipe() -> Option<(OwnedFd, OwnedFd)> {
+    let mut fds = [0 as libc::c_int; 2];
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+        return None;
+    }
+    unsafe { Some((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))) }
+}
+
+fn drain_fd(fd: libc::c_int) {
+    let mut buf = [0u8; 64];
+    loop {
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n <= 0 {
+            break;
+        }
+    }
+}
+
+fn wake_fd(fd: libc::c_int) {
+    if fd >= 0 {
+        let b = [1u8; 1];
+        unsafe {
+            libc::write(fd, b.as_ptr().cast(), 1);
+        }
+    }
 }
 
 const USAGE: &str = "\
@@ -53,13 +89,12 @@ Commands:
   tricks         Toggle sleigh stunts
   characters     Toggle winter characters
   potato         Toggle low-CPU mode
-  tour           Cycle through the holiday lights
   quit           Stop Snowfall
   help           Show this help
 
 Weather presets: flurries steady heavy blizzard powder diamond globe
 Light presets:   classic twinkle warm candy aurora cascade rainbow fireplace stars bells tour
-Screensaver flags: --backdrop night|frost|clear --no-clock --seconds N";
+Screensaver flags: --backdrop night|frost|clear --no-clock --24h --seconds N";
 
 fn runtime_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR")
@@ -140,7 +175,13 @@ fn overlay_poll(state: &mut OverlayState, _now: f64, tx: &mut Tx) -> bool {
     if !state.screensaver || !state.show_clock {
         return state.slow_animation;
     }
-    let (time, date) = gpu::format_local_clock();
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    let minute = now.div_euclid(60);
+    if minute == state.clock_minute {
+        return state.slow_animation;
+    }
+    state.clock_minute = minute;
+    let (time, date) = gpu::format_local_clock_at(now, state.clock_24h);
     let changed = state.clock_time != time || state.clock_date != date;
     if changed {
         state.clock_time = time;
@@ -153,6 +194,7 @@ fn request_quit(state: &mut OverlayState, tx: &mut Tx) {
     if let Ok(mut cfg) = state.shared.lock() {
         cfg.quit_requested = true;
     }
+    wake_fd(SIGNAL_PIPE_WR.load(Ordering::Acquire));
     tx.quit();
 }
 
@@ -246,27 +288,24 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
     let logical_h = display.size.1 as f64 / display.scale.max(0.1);
     let mut best: Option<(f64, String)> = None;
     for m in &snapshot.monitors {
-        let Some(name) = m.get("name").and_then(|v| v.as_str()) else {
+        if m.name.is_empty() {
             continue;
+        }
+        let mscale = m.scale.max(0.1);
+        let (phys_w, phys_h) = if (m.transform & 1) != 0 {
+            (m.height, m.width)
+        } else {
+            (m.width, m.height)
         };
-        let mscale = m
-            .get("scale")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1.0)
-            .max(0.1);
-        let raw_w = m.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let raw_h = m.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        // Hyprland reports physical pixel dimensions in `width`/`height`.
-        let wx = raw_w / mscale;
-        let wy = raw_h / mscale;
-        let mx = m.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let my = m.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        // Hyprland reports unrotated physical pixel dimensions in `width`/`height`.
+        let wx = phys_w / mscale;
+        let wy = phys_h / mscale;
         let score = (wx - logical_w).abs()
             + (wy - logical_h).abs()
-            + (mx - display.position.0 as f64).abs()
-            + (my - display.position.1 as f64).abs();
+            + (m.x - display.position.0 as f64).abs()
+            + (m.y - display.position.1 as f64).abs();
         if best.as_ref().is_none_or(|(s, _)| score < *s) {
-            best = Some((score, name.to_string()));
+            best = Some((score, m.name.clone()));
         }
     }
     if let Some((_, name)) = best {
@@ -276,19 +315,53 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
 }
 
 /// Apply a daemon command. Temporary screensaver hiding is independent of
-/// the user's pause setting, including changes made while the saver runs.
+/// the user's pause setting, while `resume` also recovers from any stuck saver state.
 fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
+    if let Some((verb, arg)) = cmd.split_once(' ') {
+        let Ok(pid) = arg.trim().parse::<u32>() else {
+            return false;
+        };
+        if pid == 0 {
+            return false;
+        }
+        return match verb {
+            "saver-begin" => {
+                cfg.saver_pids.insert(pid);
+                cfg.sync_saver_active();
+                true
+            }
+            "saver-end" => {
+                cfg.saver_pids.remove(&pid);
+                cfg.sync_saver_active();
+                true
+            }
+            _ => false,
+        };
+    }
     match cmd {
         "pause" => cfg.paused = true,
-        "resume" => cfg.paused = false,
-        "saver-begin" => cfg.saver_active = true,
-        "saver-end" => cfg.saver_active = false,
+        "resume" => {
+            cfg.paused = false;
+            cfg.saver_pids.clear();
+            cfg.legacy_savers = 0;
+            cfg.saver_active = false;
+        }
+        "saver-begin" => {
+            cfg.legacy_savers = cfg.legacy_savers.saturating_add(1);
+            cfg.sync_saver_active();
+        }
+        "saver-end" => {
+            cfg.legacy_savers = cfg.legacy_savers.saturating_sub(1);
+            cfg.sync_saver_active();
+        }
         "clear" => cfg.clear_seq = cfg.clear_seq.wrapping_add(1),
         "santa" => {
+            cfg.paused = false;
             cfg.options.sleigh = true;
             cfg.sleigh_seq = cfg.sleigh_seq.wrapping_add(1);
         }
         "party" => {
+            cfg.paused = false;
             cfg.options.characters = true;
             cfg.party_seq = cfg.party_seq.wrapping_add(1);
         }
@@ -304,58 +377,238 @@ fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
     true
 }
 
+fn poll_wait(fds: &mut [libc::pollfd], timeout_ms: i32) -> bool {
+    loop {
+        let rc = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
+        if rc >= 0 {
+            return true;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return false;
+        }
+    }
+}
+
 fn spawn_control_thread(
     sock: Arc<UnixDatagram>,
     shared: Arc<Mutex<SharedConfig>>,
     handles: Handles,
     app: AppHandle<()>,
     stop: Arc<AtomicBool>,
+    shutdown_rd: OwnedFd,
+    hypr_notify_wr: Option<Arc<OwnedFd>>,
 ) {
     std::thread::spawn(move || {
         let mut buf = [0u8; 128];
         while !stop.load(Ordering::Relaxed) && !SIGNAL_STOP.load(Ordering::Relaxed) {
-            match sock.recv_from(&mut buf) {
-                Ok((n, _peer)) => {
-                    let text = String::from_utf8_lossy(&buf[..n]);
-                    let cmd = text.trim();
-                    if cmd == "quit" {
-                        app.quit();
-                        break;
-                    }
-                    let updated = {
-                        let mut cfg = shared.lock().unwrap();
-                        let previous = cfg.options;
-                        if !apply_command(&mut cfg, cmd) {
-                            continue;
-                        }
-                        (previous != cfg.options).then_some(cfg.options)
-                    };
-                    if let Some(options) = updated {
-                        save_options(options);
+            let has_pid_savers = shared
+                .lock()
+                .map(|c| !c.saver_pids.is_empty())
+                .unwrap_or(false);
+            let timeout = if has_pid_savers { 500 } else { -1 };
+            let mut fds = [
+                libc::pollfd {
+                    fd: sock.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: shutdown_rd.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+            ];
+            if !poll_wait(&mut fds, timeout) {
+                break;
+            }
+            if (fds[1].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0
+                || stop.load(Ordering::Relaxed)
+                || SIGNAL_STOP.load(Ordering::Relaxed)
+            {
+                break;
+            }
+
+            if has_pid_savers && let Ok(mut cfg) = shared.lock() {
+                let pruned = cfg.prune_dead_savers();
+                let visible = !cfg.hidden_by_user();
+                drop(cfg);
+                if pruned && visible {
+                    if let Some(ref wr) = hypr_notify_wr {
+                        wake_fd(wr.as_raw_fd());
                     }
                     wake_all(&handles);
                 }
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::WouldBlock
-                        || e.kind() == std::io::ErrorKind::TimedOut =>
-                {
-                    continue;
-                }
-                Err(_) => {
-                    if stop.load(Ordering::Relaxed) {
+            }
+
+            if (fds[0].revents & libc::POLLIN) == 0 {
+                continue;
+            }
+
+            loop {
+                match sock.recv_from(&mut buf) {
+                    Ok((n, _peer)) => {
+                        let text = String::from_utf8_lossy(&buf[..n]);
+                        let cmd = text.trim();
+                        if cmd == "quit" {
+                            app.quit();
+                            return;
+                        }
+                        let (updated, hidden_changed, hidden) = {
+                            let mut cfg = shared.lock().unwrap();
+                            cfg.prune_dead_savers();
+                            let was_hidden = cfg.hidden_by_user();
+                            let previous = cfg.options;
+                            if !apply_command(&mut cfg, cmd) {
+                                continue;
+                            }
+                            let now_hidden = cfg.hidden_by_user();
+                            (
+                                (previous != cfg.options).then_some(cfg.options),
+                                was_hidden != now_hidden,
+                                now_hidden,
+                            )
+                        };
+                        if let Some(options) = updated {
+                            save_options(options);
+                        }
+                        if (hidden_changed || !hidden)
+                            && let Some(ref wr) = hypr_notify_wr
+                        {
+                            wake_fd(wr.as_raw_fd());
+                        }
+                        wake_all(&handles);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => {
+                        if stop.load(Ordering::Relaxed) {
+                            return;
+                        }
                         break;
                     }
-                    std::thread::sleep(Duration::from_millis(50));
                 }
             }
         }
     });
 }
 
-fn spawn_hypr_scanner(shared: Arc<Mutex<SharedConfig>>, handles: Handles, stop: Arc<AtomicBool>) {
+fn is_relevant_hypr_event(line: &str) -> bool {
+    let event = line.split(">>").next().unwrap_or(line).trim();
+    matches!(
+        event,
+        "openwindow"
+            | "closewindow"
+            | "movewindow"
+            | "movewindowv2"
+            | "changefloatingmode"
+            | "fullscreen"
+            | "workspace"
+            | "workspacev2"
+            | "focusedmon"
+            | "focusedmonv2"
+            | "activespecial"
+            | "activewindow"
+            | "activewindowv2"
+            | "monitoradded"
+            | "monitoraddedv2"
+            | "monitorremoved"
+            | "monitorremovedv2"
+            | "pin"
+            | "closelayer"
+    )
+}
+
+fn run_hypr_scan(
+    sock_path: &Path,
+    shared: &Arc<Mutex<SharedConfig>>,
+    handles: &Handles,
+    last: &mut Option<Snapshot>,
+    warned: &mut bool,
+) {
+    match hypr::scan(sock_path) {
+        Some(snapshot) => {
+            if last.as_ref() != Some(&snapshot) {
+                if let Ok(mut cfg) = shared.lock() {
+                    cfg.snapshot = snapshot.clone();
+                    cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
+                }
+                *last = Some(snapshot);
+                wake_all(handles);
+            }
+            *warned = false;
+        }
+        None => {
+            if !*warned {
+                eprintln!(
+                    "Hyprland window data unavailable. Check the session or pause for fullscreen."
+                );
+                *warned = true;
+            }
+            if last.is_some() {
+                if let Ok(mut cfg) = shared.lock() {
+                    cfg.snapshot = Snapshot::default();
+                    cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
+                }
+                *last = None;
+                wake_all(handles);
+            }
+        }
+    }
+}
+
+fn poll_hypr(
+    shutdown_rd: &OwnedFd,
+    notify_rd: &mut Option<OwnedFd>,
+    stream_fd: Option<libc::c_int>,
+    timeout_ms: i32,
+) -> Option<(bool, libc::c_short)> {
+    let mut fds = [
+        libc::pollfd {
+            fd: shutdown_rd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: notify_rd.as_ref().map_or(-1, AsRawFd::as_raw_fd),
+            events: libc::POLLIN,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: stream_fd.unwrap_or(-1),
+            events: libc::POLLIN,
+            revents: 0,
+        },
+    ];
+    let count = if stream_fd.is_some() { 3 } else { 2 };
+    if !poll_wait(&mut fds[..count], timeout_ms) {
+        return None;
+    }
+    if (fds[0].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0 {
+        return None;
+    }
+    let mut notified = false;
+    if (fds[1].revents & libc::POLLIN) != 0
+        && let Some(ref rd) = *notify_rd
+    {
+        drain_fd(rd.as_raw_fd());
+        notified = true;
+    }
+    if (fds[1].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0 {
+        *notify_rd = None;
+    }
+    Some((notified, fds[2].revents))
+}
+
+fn spawn_hypr_scanner(
+    shared: Arc<Mutex<SharedConfig>>,
+    handles: Handles,
+    stop: Arc<AtomicBool>,
+    shutdown_rd: OwnedFd,
+    mut notify_rd: Option<OwnedFd>,
+) {
     let Some(sock_path) = hypr::socket_path() else {
         return;
     };
+    let event_sock_path = hypr::event_socket_path();
     let (initial, had_initial) = {
         let cfg = shared.lock().unwrap();
         (cfg.snapshot.clone(), cfg.snapshot_seq > 0)
@@ -363,41 +616,110 @@ fn spawn_hypr_scanner(shared: Arc<Mutex<SharedConfig>>, handles: Handles, stop: 
     std::thread::spawn(move || {
         let mut last: Option<Snapshot> = if had_initial { Some(initial) } else { None };
         let mut warned = false;
+        let mut event_stream: Option<UnixStream> = None;
+        let mut line_buf: Vec<u8> = Vec::with_capacity(4096);
+        let mut read_buf = [0u8; 4096];
+        let mut force_scan = true;
+        let mut last_scan = Instant::now() - Duration::from_secs(60);
+
         while !stop.load(Ordering::Relaxed) && !SIGNAL_STOP.load(Ordering::Relaxed) {
-            if shared.lock().unwrap().hidden_by_user() {
-                std::thread::sleep(Duration::from_millis(300));
+            let (hidden, has_pid_savers, pruned_visible) = {
+                let mut cfg = shared.lock().unwrap();
+                let pruned = cfg.prune_dead_savers();
+                let hidden = cfg.hidden_by_user();
+                (hidden, !cfg.saver_pids.is_empty(), pruned && !hidden)
+            };
+            if pruned_visible {
+                wake_all(&handles);
+            }
+            if hidden {
+                event_stream = None;
+                line_buf.clear();
+                let timeout = if has_pid_savers { 1000 } else { -1 };
+                let Some((notified, _)) = poll_hypr(&shutdown_rd, &mut notify_rd, None, timeout)
+                else {
+                    break;
+                };
+                if notified {
+                    force_scan = true;
+                }
                 continue;
             }
-            match hypr::scan(&sock_path) {
-                Some(snapshot) => {
-                    if last.as_ref() != Some(&snapshot) {
-                        if let Ok(mut cfg) = shared.lock() {
-                            cfg.snapshot = snapshot.clone();
-                            cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
-                        }
-                        last = Some(snapshot);
-                        wake_all(&handles);
-                    }
-                    warned = false;
+
+            if event_stream.is_none()
+                && let Some(ref ev_path) = event_sock_path
+                && let Ok(stream) = UnixStream::connect(ev_path)
+            {
+                let _ = stream.set_nonblocking(true);
+                event_stream = Some(stream);
+                line_buf.clear();
+                force_scan = true;
+            }
+
+            if let Some(ref mut stream) = event_stream {
+                if force_scan || last_scan.elapsed() >= Duration::from_secs(5) {
+                    run_hypr_scan(&sock_path, &shared, &handles, &mut last, &mut warned);
+                    force_scan = false;
+                    last_scan = Instant::now();
                 }
-                None => {
-                    if !warned {
-                        eprintln!(
-                            "Hyprland window data unavailable. Check the session or pause for fullscreen."
-                        );
-                        warned = true;
-                    }
-                    if last.is_some() {
-                        if let Ok(mut cfg) = shared.lock() {
-                            cfg.snapshot = Snapshot::default();
-                            cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
+
+                let Some((_, stream_revents)) =
+                    poll_hypr(&shutdown_rd, &mut notify_rd, Some(stream.as_raw_fd()), 5000)
+                else {
+                    break;
+                };
+                let mut disconnected = false;
+                if (stream_revents & libc::POLLIN) != 0 {
+                    loop {
+                        match stream.read(&mut read_buf) {
+                            Ok(0) => {
+                                disconnected = true;
+                                break;
+                            }
+                            Ok(n) => {
+                                line_buf.extend_from_slice(&read_buf[..n]);
+                                if line_buf.len() > 64 * 1024 {
+                                    line_buf.clear();
+                                    force_scan = true;
+                                }
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                            Err(_) => {
+                                disconnected = true;
+                                break;
+                            }
                         }
-                        last = None;
-                        wake_all(&handles);
                     }
+                    let mut consumed = 0;
+                    for (idx, &b) in line_buf.iter().enumerate() {
+                        if b == b'\n' {
+                            let line = String::from_utf8_lossy(&line_buf[consumed..idx]);
+                            if is_relevant_hypr_event(&line) {
+                                force_scan = true;
+                            }
+                            consumed = idx + 1;
+                        }
+                    }
+                    if consumed > 0 {
+                        line_buf.drain(..consumed);
+                    }
+                } else if (stream_revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
+                    disconnected = true;
+                }
+                if disconnected {
+                    event_stream = None;
+                    line_buf.clear();
+                    if poll_hypr(&shutdown_rd, &mut notify_rd, None, 300).is_none() {
+                        break;
+                    }
+                }
+            } else {
+                // Fallback to timed polling if `.socket2.sock` is unavailable.
+                run_hypr_scan(&sock_path, &shared, &handles, &mut last, &mut warned);
+                if poll_hypr(&shutdown_rd, &mut notify_rd, None, 300).is_none() {
+                    break;
                 }
             }
-            std::thread::sleep(Duration::from_millis(300));
         }
     });
 }
@@ -420,6 +742,7 @@ fn make_overlay(
     shared: Arc<Mutex<SharedConfig>>,
     screensaver: bool,
     show_clock: bool,
+    clock_24h: bool,
 ) -> (OverlaySpec<OverlayState>, OverlayState) {
     let name = resolve_output_name(display, &shared.lock().unwrap().snapshot);
     let lw = (display.size.0 as f32 / display.scale.max(0.1) as f32).max(1.0);
@@ -428,7 +751,7 @@ fn make_overlay(
         .id
         .clone()
         .map_or(DisplayTarget::Primary, DisplayTarget::Id);
-    let state = OverlayState::new(screensaver, show_clock, shared.clone());
+    let state = OverlayState::new(screensaver, show_clock, clock_24h, shared.clone());
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -478,6 +801,7 @@ fn run_gui(
     screensaver: bool,
     backdrop: Backdrop,
     show_clock: bool,
+    clock_24h: bool,
     seconds: Option<Duration>,
     control: Option<Arc<UnixDatagram>>,
 ) -> i32 {
@@ -501,6 +825,17 @@ fn run_gui(
     let shared_in = shared;
     let stop_in = stop.clone();
 
+    let Some((sig_rd, sig_wr)) = make_pipe() else {
+        eprintln!("Failed to create signal pipe.");
+        return 1;
+    };
+    let Some((shutdown_rd, shutdown_wr)) = make_pipe() else {
+        eprintln!("Failed to create shutdown pipe.");
+        return 1;
+    };
+    SIGNAL_STOP.store(false, Ordering::Relaxed);
+    SIGNAL_PIPE_WR.store(sig_wr.as_raw_fd(), Ordering::Release);
+
     unsafe {
         libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
@@ -508,14 +843,20 @@ fn run_gui(
 
     // Rune otherwise exits the process directly, skipping saver-end and socket cleanup.
     rune::orderly_exit();
+    let shutdown_rd_outer = shutdown_rd;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         rune::try_run_windows_with_args(RunOptions { accessory: true }, [], move |displays| {
             let mut app =
                 App::new(AppSpec::new("Snowfall", (1.0, 1.0), host_init, host_view)).windowless();
 
             for display in displays {
-                let (spec, state) =
-                    make_overlay(display, shared_in.clone(), screensaver, show_clock);
+                let (spec, state) = make_overlay(
+                    display,
+                    shared_in.clone(),
+                    screensaver,
+                    show_clock,
+                    clock_24h,
+                );
                 register(&handles_in, display, app.overlay(spec, state), screensaver);
             }
             let app_handle = app.handle();
@@ -532,24 +873,46 @@ fn run_gui(
                     let new_display = display.clone();
                     let shared = config.clone();
                     let handle = host.overlay(move || {
-                        make_overlay(&new_display, shared, screensaver, show_clock)
+                        make_overlay(&new_display, shared, screensaver, show_clock, clock_24h)
                     });
                     register(&outputs, display, handle, screensaver);
                 }
                 // Layer-shell reconfigures the surface on geometry changes.
                 DisplayEvent::Changed(_) => {}
             });
-            if let Some(sock) = control {
+            let want_hypr = backdrop != Backdrop::Night && hypr::socket_path().is_some();
+            let (notify_rd, hypr_notify_wr) = if want_hypr && control.is_some() {
+                match make_pipe() {
+                    Some((rd, wr)) => (Some(rd), Some(Arc::new(wr))),
+                    None => (None, None),
+                }
+            } else {
+                (None, None)
+            };
+
+            if let Some(sock) = control
+                && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+            {
                 spawn_control_thread(
                     sock,
                     shared_in.clone(),
                     handles_in.clone(),
                     app_handle.clone(),
                     stop_in.clone(),
+                    sd_rd,
+                    hypr_notify_wr,
                 );
             }
-            if backdrop != Backdrop::Night {
-                spawn_hypr_scanner(shared_in.clone(), handles_in.clone(), stop_in.clone());
+            if want_hypr
+                && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+            {
+                spawn_hypr_scanner(
+                    shared_in.clone(),
+                    handles_in.clone(),
+                    stop_in.clone(),
+                    sd_rd,
+                    notify_rd,
+                );
             }
 
             if let Some(duration) = seconds {
@@ -560,7 +923,7 @@ fn run_gui(
                 });
             }
 
-            {
+            if let Ok(sd_rd) = shutdown_rd_outer.try_clone() {
                 let app_handle = app_handle.clone();
                 let stop = stop_in.clone();
                 let shared = shared_in.clone();
@@ -572,7 +935,28 @@ fn run_gui(
                             app_handle.quit();
                             break;
                         }
-                        std::thread::sleep(Duration::from_millis(50));
+                        let mut fds = [
+                            libc::pollfd {
+                                fd: sig_rd.as_raw_fd(),
+                                events: libc::POLLIN,
+                                revents: 0,
+                            },
+                            libc::pollfd {
+                                fd: sd_rd.as_raw_fd(),
+                                events: libc::POLLIN,
+                                revents: 0,
+                            },
+                        ];
+                        if !poll_wait(&mut fds, -1) {
+                            break;
+                        }
+                        if (fds[0].revents & libc::POLLIN) != 0 {
+                            drain_fd(sig_rd.as_raw_fd());
+                        }
+                        if (fds[1].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0
+                        {
+                            break;
+                        }
                     }
                 });
             }
@@ -585,6 +969,14 @@ fn run_gui(
     }));
 
     stop.store(true, Ordering::Relaxed);
+    drop(shutdown_wr);
+    unsafe {
+        libc::signal(libc::SIGINT, libc::SIG_DFL);
+        libc::signal(libc::SIGTERM, libc::SIG_DFL);
+    }
+    SIGNAL_PIPE_WR.store(-1, Ordering::Release);
+    drop(sig_wr);
+
     match result {
         Ok(Ok(())) => 0,
         Ok(Err(error)) => {
@@ -609,6 +1001,7 @@ fn start_background() -> i32 {
         .create(true)
         .truncate(true)
         .write(true)
+        .mode(0o600)
         .open(&log_path)
     else {
         eprintln!("Could not open {}", log_path.display());
@@ -689,16 +1082,25 @@ fn run_daemon() -> i32 {
         eprintln!("Snowfall control socket failed: {}", path.display());
         return 1;
     };
-    let _ = sock.set_read_timeout(Some(Duration::from_millis(120)));
+    let _ = sock.set_nonblocking(true);
     let sock = Arc::new(sock);
-    let code = run_gui(false, Backdrop::Clear, false, None, Some(sock));
+    let code = run_gui(false, Backdrop::Clear, false, false, None, Some(sock));
     let _ = fs::remove_file(&path);
     code
 }
 
-fn parse_saver(args: &[String]) -> Result<(Backdrop, bool, Option<Duration>), String> {
+#[derive(Debug, PartialEq)]
+struct SaverArgs {
+    backdrop: Backdrop,
+    show_clock: bool,
+    clock_24h: bool,
+    seconds: Option<Duration>,
+}
+
+fn parse_saver(args: &[String]) -> Result<SaverArgs, String> {
     let mut backdrop = Backdrop::Night;
     let mut show_clock = true;
+    let mut clock_24h = false;
     let mut seconds = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(arg) = args.next() {
@@ -719,6 +1121,7 @@ fn parse_saver(args: &[String]) -> Result<(Backdrop, bool, Option<Duration>), St
             }
             "--no-clock" if inline.is_none() => show_clock = false,
             "--clock" if inline.is_none() => show_clock = true,
+            "--24h" if inline.is_none() => clock_24h = true,
             "--seconds" => {
                 let v = value()?;
                 seconds = Some(
@@ -732,26 +1135,42 @@ fn parse_saver(args: &[String]) -> Result<(Backdrop, bool, Option<Duration>), St
             _ => return Err(format!("Unknown screensaver argument: {arg}")),
         }
     }
-    Ok((backdrop, show_clock, seconds))
+    Ok(SaverArgs {
+        backdrop,
+        show_clock,
+        clock_24h,
+        seconds,
+    })
 }
 
 fn run_screensaver(args: &[String]) -> i32 {
-    let (backdrop, show_clock, seconds) = match parse_saver(args) {
+    let saver = match parse_saver(args) {
         Ok(options) => options,
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
-    let daemon_running = send_command("saver-begin");
-    let code = run_gui(true, backdrop, show_clock, seconds, None);
+    let pid = std::process::id();
+    let daemon_running = send_command(&format!("saver-begin {pid}"));
+    let code = run_gui(
+        true,
+        saver.backdrop,
+        saver.show_clock,
+        saver.clock_24h,
+        saver.seconds,
+        None,
+    );
     if daemon_running {
-        let _ = send_command("saver-end");
+        let _ = send_command(&format!("saver-end {pid}"));
     }
     code
 }
 
 fn main() {
+    unsafe {
+        libc::setlocale(libc::LC_TIME, c"".as_ptr());
+    }
     let args: Vec<String> = std::env::args().collect();
     let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("help");
     let code = match cmd {
@@ -813,11 +1232,126 @@ mod tests {
             assert_eq!(cfg.paused, paused);
 
             apply_command(&mut cfg, "saver-begin");
-            apply_command(&mut cfg, if paused { "resume" } else { "pause" });
-            assert!(cfg.saver_active);
-            apply_command(&mut cfg, "saver-end");
-            assert_eq!(cfg.paused, !paused);
+            if paused {
+                apply_command(&mut cfg, "resume");
+                assert!(!cfg.saver_active);
+                assert!(!cfg.paused);
+            } else {
+                apply_command(&mut cfg, "pause");
+                assert!(cfg.saver_active);
+                apply_command(&mut cfg, "saver-end");
+                assert!(!cfg.saver_active);
+                assert!(cfg.paused);
+            }
         }
+    }
+
+    #[test]
+    fn overlapping_savers_and_resume_recovery() {
+        let mut cfg = SharedConfig::new(Options::default(), false, Backdrop::Clear);
+        assert!(apply_command(&mut cfg, "saver-begin 100"));
+        assert!(apply_command(&mut cfg, "saver-begin 101"));
+        assert!(cfg.saver_active);
+        assert!(apply_command(&mut cfg, "saver-end 100"));
+        assert!(cfg.saver_active);
+        assert!(apply_command(&mut cfg, "saver-end 101"));
+        assert!(!cfg.saver_active);
+
+        // Mixing PID and legacy bare commands
+        assert!(apply_command(&mut cfg, "saver-begin 200"));
+        assert!(apply_command(&mut cfg, "saver-begin"));
+        assert!(apply_command(&mut cfg, "saver-end 200"));
+        assert!(cfg.saver_active);
+        assert!(apply_command(&mut cfg, "saver-end"));
+        assert!(!cfg.saver_active);
+
+        // Manual resume clears stuck saver state and pause
+        assert!(apply_command(&mut cfg, "pause"));
+        assert!(apply_command(&mut cfg, "saver-begin 300"));
+        assert!(apply_command(&mut cfg, "saver-begin"));
+        assert!(cfg.hidden_by_user());
+        assert!(apply_command(&mut cfg, "resume"));
+        assert!(!cfg.paused);
+        assert!(!cfg.saver_active);
+        assert!(cfg.saver_pids.is_empty());
+        assert_eq!(cfg.legacy_savers, 0);
+        assert!(!cfg.hidden_by_user());
+    }
+
+    #[test]
+    fn prune_dead_savers_removes_exited_pids() {
+        let mut child = Command::new("/bin/sh").args(["-c", "exit 0"]).spawn().unwrap();
+        let dead_pid = child.id();
+        let _ = child.wait();
+        let live_pid = std::process::id();
+
+        let mut cfg = SharedConfig::new(Options::default(), false, Backdrop::Clear);
+        assert!(apply_command(&mut cfg, &format!("saver-begin {dead_pid}")));
+        assert!(apply_command(&mut cfg, &format!("saver-begin {live_pid}")));
+        assert!(cfg.saver_active);
+
+        assert!(cfg.prune_dead_savers());
+        assert!(!cfg.saver_pids.contains(&dead_pid));
+        assert!(cfg.saver_pids.contains(&live_pid));
+        assert!(cfg.saver_active);
+
+        assert!(!cfg.prune_dead_savers());
+        assert!(apply_command(&mut cfg, &format!("saver-end {live_pid}")));
+        assert!(!cfg.saver_active);
+    }
+
+    #[test]
+    fn santa_and_party_unpause() {
+        let mut cfg = SharedConfig::new(Options::default(), false, Backdrop::Clear);
+        assert!(apply_command(&mut cfg, "pause"));
+        assert!(cfg.paused);
+        assert!(apply_command(&mut cfg, "santa"));
+        assert!(!cfg.paused);
+
+        assert!(apply_command(&mut cfg, "pause"));
+        assert!(cfg.paused);
+        assert!(apply_command(&mut cfg, "party"));
+        assert!(!cfg.paused);
+    }
+
+    #[test]
+    fn resolve_output_name_handles_rotated_transform() {
+        let snap = Snapshot {
+            monitors: vec![
+                crate::hypr::Monitor {
+                    id: 1,
+                    name: "DP-1".into(),
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1920.0,
+                    height: 1080.0,
+                    scale: 1.0,
+                    transform: 0,
+                    ..Default::default()
+                },
+                crate::hypr::Monitor {
+                    id: 2,
+                    name: "HDMI-A-1".into(),
+                    x: 1920.0,
+                    y: 0.0,
+                    width: 1920.0,
+                    height: 1080.0,
+                    scale: 1.0,
+                    transform: 1,
+                    ..Default::default()
+                },
+            ],
+            clients: Vec::new(),
+        };
+        let display = Display {
+            id: None,
+            name: None,
+            position: (1920, 0),
+            size: (1080, 1920),
+            scale: 1.0,
+            primary: false,
+        };
+        assert_eq!(resolve_output_name(&display, &snap), "HDMI-A-1");
     }
 
     #[test]
@@ -841,11 +1375,30 @@ mod tests {
             |s: &str| parse_saver(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
         assert_eq!(
             parse("force -b frost --seconds=0.5 --no-clock").unwrap(),
-            (Backdrop::Frost, false, Some(Duration::from_millis(500)))
+            SaverArgs {
+                backdrop: Backdrop::Frost,
+                show_clock: false,
+                clock_24h: false,
+                seconds: Some(Duration::from_millis(500)),
+            }
         );
         assert_eq!(
             parse("--backdrop=clear --seconds 2").unwrap(),
-            (Backdrop::Clear, true, Some(Duration::from_secs(2)))
+            SaverArgs {
+                backdrop: Backdrop::Clear,
+                show_clock: true,
+                clock_24h: false,
+                seconds: Some(Duration::from_secs(2)),
+            }
+        );
+        assert_eq!(
+            parse("--24h").unwrap(),
+            SaverArgs {
+                backdrop: Backdrop::Night,
+                show_clock: true,
+                clock_24h: true,
+                seconds: None,
+            }
         );
         for args in [
             "--seconds",
@@ -859,6 +1412,7 @@ mod tests {
             "--backdrop",
             "-b invalid",
             "--backdrop=typo",
+            "--24h=yes",
             "--sec 1",
         ] {
             assert!(parse(args).is_err(), "{args}");

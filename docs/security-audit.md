@@ -1,6 +1,6 @@
 # Security checks
 
-**TL;DR** The static scan found two low-severity gaps. The repository has no vulnerability reporting policy, and Git does not ignore local `.env` files. Snowfall requires no credentials or `.env` file.
+**TL;DR** The static scan found one remaining low-severity gap: the repository has no vulnerability reporting policy (`SECURITY.md`). Local `.env` and `.env.*` files are now ignored in `.gitignore`. Snowfall requires no credentials or `.env` file.
 
 <!-- wtfm:revision -->
 > Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
@@ -26,9 +26,9 @@ The desktop app reads window geometry to place drifts. It keeps the window list 
 
 The scan checked 42 text files in the source tree for secret-like strings, repository policy, lockfiles and workflow configuration. It found no high- or medium-severity issues. There were no GitHub Actions workflows or package lockfiles to inspect. The scan did not include dependency advisory checks, a code audit or penetration testing.
 
-| Severity | Finding | Precaution |
+| Severity | Finding | Status / Precaution |
 | --- | --- | --- |
-| Low | Missing `SECURITY.md` | Check the repository's private reporting options before sharing details. |
-| Low | No `.env` rule in `.gitignore` | Keep local credentials outside the checkout. Review staged files before committing. |
+| Low | Missing `SECURITY.md` | Open — check the repository's private reporting options before sharing details. |
+| Low | `.env` / `.env.*` ignore rules in `.gitignore` | Resolved — `.gitignore` now ignores `.env` and `.env.*`. Keep local credentials outside the checkout. |
 
 Keep vulnerability details and personal data out of public issues.

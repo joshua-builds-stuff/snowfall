@@ -82,6 +82,8 @@ The older `./snowfall lights` command still switches between gentle twinkle and 
 
 If WebGL2 fails or the graphics context disappears, the screensaver switches to Light mode. If the browser declines fullscreen, the scene fills the tab. The page runs offline and starts manually. It does not manage your computer's lock screen.
 
+On Linux with Wayland and Vulkan, the Rust/wgpu [`snowfall-rune`](../snowfall-rune/README.md) build also provides a native fullscreen screensaver (`snowfall-rune screensaver`, with `--backdrop frost` or `--backdrop clear` and an optional clock) alongside GPU-accelerated desktop overlay mode, sharing the same commands and saved preferences.
+
 ## Check the displays
 
 - Test a monitor above or left of the primary display and try different scale factors.

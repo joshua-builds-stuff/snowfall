@@ -3,8 +3,12 @@
 function createLightSky(canvas) {
   'use strict';
   const out = canvas.getContext('2d', {alpha:false});
+  const tau = 2 * Math.PI;
   let scene = null;
-  const flakes = [];
+  const buckets = Array.from({length:5}, (_, i) => ({
+    alpha: .29 + (.8 + (i + .5) * 2.6 / 5) * .16,
+    flakes: []
+  }));
   let seed = 41721;
   function random() {
     seed = (Math.imul(1664525,seed) + 1013904223) >>> 0;
@@ -17,7 +21,7 @@ function createLightSky(canvas) {
     scene.height = h;
     const c = scene.getContext('2d', {alpha:false});
     // Compose in a 1000-unit-high space, with the cabin on the right third.
-    const W = 1000*w/h, tau = 2*Math.PI;
+    const W = 1000*w/h;
     c.scale(h/1000,h/1000);
     seed = 41721;
 
@@ -187,12 +191,14 @@ function createLightSky(canvas) {
     c.bezierCurveTo(.15*W,840,.29*W,970,.53*W,1010);
     c.lineTo(0,1010); c.fill();
 
-    flakes.length=0;
+    for(const bucket of buckets) bucket.flakes.length=0;
     const count=Math.min(740,Math.ceil(.34*W));
     for(let i=0;i<count;i++) {
       const depth=random();
-      flakes.push({x:random(),y:random(),phase:random()*tau,
-                   speed:20+depth*63,radius:.8+depth*depth*2.6});
+      const radius=.8+depth*depth*2.6;
+      const bucket=Math.min(4,Math.floor((radius-.8)/2.6*5));
+      buckets[bucket].flakes.push({x:random(),y:random(),phase:random()*tau,
+                                  speed:20+depth*63,radius});
     }
   }
 
@@ -206,19 +212,26 @@ function createLightSky(canvas) {
       out.drawImage(scene,0,0);
       const scale=h/1000, W=w/scale;
       out.fillStyle='#f1fbff';
-      for(const f of flakes) {
-        const drift=time*(12+f.radius*5)+19*Math.sin(f.phase+.92*time);
-        const x=(f.x*W+drift+24)%(W+12)-6;
-        const y=(f.y*1000+time*f.speed+8*Math.cos(f.phase+time)+10)%1010-5;
-        out.globalAlpha=.29+f.radius*.16;
-        out.beginPath(); out.arc(x*scale,y*scale,Math.max(.55,f.radius*scale),0,Math.PI*2); out.fill();
+      for(const bucket of buckets) {
+        if (!bucket.flakes.length) continue;
+        out.globalAlpha=bucket.alpha;
+        out.beginPath();
+        for(const f of bucket.flakes) {
+          const drift=time*(12+f.radius*5)+19*Math.sin(f.phase+.92*time);
+          const x=(f.x*W+drift+24)%(W+12)-6;
+          const y=(f.y*1000+time*f.speed+8*Math.cos(f.phase+time)+10)%1010-5;
+          const px=x*scale, py=y*scale, pr=Math.max(.55,f.radius*scale);
+          out.moveTo(px+pr,py);
+          out.arc(px,py,pr,0,tau);
+        }
+        out.fill();
       }
       out.globalAlpha=1;
     },
     dispose() {
       if (scene) scene.width=scene.height=0;
       scene=null;
-      flakes.length=0;
+      for(const bucket of buckets) bucket.flakes.length=0;
     }
   };
 }

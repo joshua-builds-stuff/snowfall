@@ -395,6 +395,7 @@ function createWinterSky(canvas) {
         g.fill();
         upload(1);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+        image.width = image.height = 0;
     }
 
     function draw(seconds,w,h) {

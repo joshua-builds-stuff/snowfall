@@ -152,7 +152,10 @@ fn vs_prim(@builtin(vertex_index) vid: u32, inst: PrimIn) -> PrimOut {
         mx = max(inst.p0.xy, inst.p0.zw) + vec2<f32>(pad);
     } else if kind < 1.5 {
         // Oval / snowflake centered at (ax, ay) with radii (r1, r2) + blur
-        let pad = vec2<f32>(inst.p1.x, inst.p1.y) + vec2<f32>(inst.p1.z + 1.5);
+        let rx = max(inst.p1.x, 0.1);
+        let ry = max(inst.p1.y, 0.1);
+        let ratio = vec2<f32>(max(1.0, rx / ry), max(1.0, ry / rx));
+        let pad = vec2<f32>(rx, ry) + vec2<f32>(0.5 * inst.p1.z) * ratio + vec2<f32>(1.5);
         mn = inst.p0.xy - pad;
         mx = inst.p0.xy + pad;
     } else {
@@ -323,7 +326,7 @@ fn fs_bank(in: BankOut) -> @location(0) vec4<f32> {
     col = mix(col, vec3<f32>(0.985, 1.0, 1.0), top_rim); // bright frost crest
 
     // Subtle crystalline sparkle along the crest
-    let spark_cell = floor(in.pt * 0.45);
+    let spark_cell = floor(vec2<f32>(u, k) * 0.45);
     let sr = hash21(spark_cell);
     if sr > 0.96 && k > d * 0.45 {
         let tw = 0.5 + 0.5 * sin(g.time * 2.2 + sr * 50.0);
@@ -331,4 +334,32 @@ fn fs_bank(in: BankOut) -> @location(0) vec4<f32> {
     }
 
     return premul(col, cover * 0.95);
+}
+
+// -----------------------------------------------------------------------------
+// 4. Baked Edge Garland Textured Quads
+// -----------------------------------------------------------------------------
+@group(1) @binding(0) var edge_tex: texture_2d<f32>;
+@group(1) @binding(1) var edge_samp: sampler;
+
+struct TexIn {
+    @location(0) rect: vec4<f32>,
+}
+
+struct TexOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
+
+@vertex
+fn vs_tex(@builtin(vertex_index) vid: u32, inst: TexIn) -> TexOut {
+    let corner = vec2<f32>(f32(vid & 1u), f32((vid >> 1u) & 1u));
+    let pt = mix(inst.rect.xy, inst.rect.zw, corner);
+    let ndc = (pt / g.logical_size) * 2.0 - 1.0;
+    return TexOut(vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0), corner);
+}
+
+@fragment
+fn fs_tex(in: TexOut) -> @location(0) vec4<f32> {
+    return textureSample(edge_tex, edge_samp, in.uv);
 }

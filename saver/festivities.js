@@ -16,10 +16,25 @@ var drawFestivities = (() => {
         c.fillStyle = color;
         c.beginPath(); c.arc(x, y, r, 0, tau); c.fill();
     }
+    const glowSprites = new Map();
+    function glowSprite(color) {
+        let sprite = glowSprites.get(color);
+        if (sprite) return sprite;
+        sprite = document.createElement('canvas');
+        sprite.width = sprite.height = 64;
+        const g = sprite.getContext('2d');
+        const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        const fade = /^#[0-9a-f]{6}$/i.test(color) ? color + '00' : 'rgba(0,0,0,0)';
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, fade);
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(32, 32, 32, 0, tau); g.fill();
+        glowSprites.set(color, sprite);
+        return sprite;
+    }
     function glow(c, x, y, radius, color) {
-        const g = c.createRadialGradient(x, y, 0, x, y, radius);
-        g.addColorStop(0, color); g.addColorStop(1, color + '00');
-        dot(c, x, y, radius, g);
+        if (!(radius > 0)) return;
+        c.drawImage(glowSprite(color), x - radius, y - radius, radius * 2, radius * 2);
     }
     function star(c, x, y, r, color) {
         c.save(); c.translate(x, y); c.scale(r, r);
@@ -63,6 +78,10 @@ var drawFestivities = (() => {
     }
     function lights(c, w, h, t, density) {
         if (!border || border.w !== w || border.h !== h || border.density !== density) {
+            if (border) {
+                border.top.image.width = border.top.image.height = 0;
+                border.side.image.width = border.side.image.height = 0;
+            }
             border = { w, h, density, top: makeStrand(w, true, density), side: makeStrand(h, false, density) };
         }
         const colors = ['#ff4460', '#ffe276', '#34edb1', '#72caff', '#ff7c42', '#d59aff'];
@@ -221,7 +240,7 @@ var drawFestivities = (() => {
         pose(169, -12 + 3 * sin(t * 5 + 1), () => deer(c, t * 6 + 1.6, true));
     }
 
-    return function drawFestivities(ctx, seconds, cssWidth, cssHeight) {
+    function drawFestivities(ctx, seconds, cssWidth, cssHeight) {
         if (!(cssWidth > 0 && cssHeight > 0)) return;
         const scale = min(cssWidth / 1360, cssHeight / 850);
         const w = cssWidth / scale, h = cssHeight / scale;
@@ -230,5 +249,15 @@ var drawFestivities = (() => {
         ctx.save(); flight(ctx, seconds, w, h); ctx.restore();
         lights(ctx, w, h, seconds, density);
         ctx.restore();
+    }
+    drawFestivities.dispose = () => {
+        if (border) {
+            border.top.image.width = border.top.image.height = 0;
+            border.side.image.width = border.side.image.height = 0;
+            border = null;
+        }
+        for (const sprite of glowSprites.values()) sprite.width = sprite.height = 0;
+        glowSprites.clear();
     };
+    return drawFestivities;
 })();

@@ -90,9 +90,10 @@ impl Route {
         let (c, e) = self.at(d + 0.5);
         let (dy, dx) = (e - b).atan2(c - a).sin_cos();
         let (sin, cos) = self.roll(d).sin_cos();
+        let size = 1.0 + 0.14 * sin;
         move |u, v, z| {
             let v = cos * v - sin * z;
-            (x + dx * u - dy * v, y + dy * u + dx * v)
+            (x + size * (dx * u - dy * v), y + size * (dy * u + dx * v))
         }
     }
 
@@ -101,7 +102,7 @@ impl Route {
         if power == 0.0 {
             return;
         }
-        for i in (0..48).rev() {
+        for i in (0..=48).rev() {
             let u = i as f64 / 48.0;
             let q = ((1.0 - u) * power) as f32;
             let (x, y) = self.at(d - 23.0 - 205.0 * u * power);
@@ -122,6 +123,22 @@ impl Route {
                     blur,
                 ));
             }
+        }
+        for i in 0..34 {
+            let age = (i as f64 * 0.618034 + time * (0.64 + 0.05 * (i % 5) as f64)).rem_euclid(1.0);
+            let (x, y) = self.at(d - 21.0 - age * 224.0 * power);
+            let ey = y + 7.0 + age * (28.0 * (83.0 * i as f64).sin() + 10.0 * age);
+            let r = (1.7 - age) as f32;
+            let color = if i % 2 == 1 { 0xffbc32 } else { 0xfff7d6 };
+            out.push(Prim::oval(
+                x as f32,
+                ey as f32,
+                r,
+                r,
+                Rgb::hex(color),
+                (power * (1.0 - age)) as f32,
+                0.8,
+            ));
         }
     }
 
@@ -146,17 +163,36 @@ impl Route {
                     out,
                     pt(-5.0, j as f64),
                     pt(5.0, j as f64),
-                    2.5,
+                    2.4,
                     Rgb::hex(color),
                     alpha,
                 );
             }
-            let gold = Rgb::hex(0xffdc68);
-            line(out, pt(-5.0, 0.0), pt(5.0, 0.0), 1.6, gold, alpha);
-            line(out, pt(0.0, -5.0), pt(0.0, 5.0), 1.8, gold, alpha);
+            line(out, pt(-5.0, -4.0), pt(5.0, -4.0), 3.1, Rgb::hex(color), alpha);
+            let ribbon = Rgb::hex(if i % 2 == 1 { 0xffdc68 } else { 0xfff6e4 });
+            line(out, pt(-5.0, 0.0), pt(5.0, 0.0), 1.5, ribbon, alpha);
+            line(out, pt(0.0, -5.0), pt(0.0, 5.0), 1.8, ribbon, alpha);
             for side in [-3.0, 3.0] {
-                line(out, pt(0.0, -5.0), pt(side, -8.0), 1.6, gold, alpha);
-                line(out, pt(side, -8.0), pt(side, -5.0), 1.3, gold, alpha);
+                line(out, pt(0.0, -5.0), pt(side, -8.0), 1.3, ribbon, alpha);
+                line(out, pt(side, -8.0), pt(side, -5.0), 1.2, ribbon, alpha);
+                line(out, pt(side, -5.0), pt(0.0, -5.0), 1.2, ribbon, alpha);
+            }
+            for k in 1..=5 {
+                let t = age - k as f64 * 0.055;
+                if t <= 0.0 {
+                    continue;
+                }
+                let sx = (x + 5.0 * (i as f64 + k as f64 + age * 4.0).sin()) as f32;
+                let sy = (y + (t - age) * (65.0 * (t + age) - 60.0 - 10.0 * (i % 3) as f64)) as f32;
+                out.push(Prim::oval(
+                    sx,
+                    sy,
+                    1.0,
+                    1.0,
+                    Rgb::hex(0xffda70),
+                    alpha * (0.9 - 0.14 * k as f32),
+                    0.8,
+                ));
             }
         }
     }
@@ -173,12 +209,20 @@ fn push_santa(out: &mut Vec<Prim>, route: &Route, d: f64, t: f64) {
     const ANTLER: Rgb = Rgb::hex(0x583224);
 
     let body = route.frame(d);
+    let side = if route.roll(d).cos() >= 0.0 { 1.0 } else { -1.0 };
     let stroke = |out: &mut Vec<Prim>, u, v, a, b, width, color| {
         line(out, body(u, v, 0.0), body(a, b, 0.0), width, color, 1.0);
     };
     let shape = |out: &mut Vec<Prim>, u, v, rx, ry, color| {
         let (x, y) = body(u, v, 0.0);
         out.push(Prim::oval(x as f32, y as f32, rx, ry, color, 1.0, 0.75));
+    };
+    let runner = |out: &mut Vec<Prim>, z: f64, color: Rgb| {
+        line(out, body(-19.0, 15.0, z), body(18.0, 15.0, z), 2.0, color, 1.0);
+        line(out, body(18.0, 15.0, z), body(23.0, 11.0, z), 2.0, color, 1.0);
+        for x in [-10.0, 12.0] {
+            line(out, body(x, 8.0, z), body(x - 2.0, 15.0, z), 2.0, color, 1.0);
+        }
     };
 
     // Glowing gold stardust trail
@@ -191,28 +235,8 @@ fn push_santa(out: &mut Vec<Prim>, route: &Route, d: f64, t: f64) {
         out.push(Prim::oval(sx, sy, 1.2, 1.2, Rgb::hex(0xfff4c2), a, 0.8));
     }
 
-    // Sleigh runners & struts
-    for z in [-7.0, 7.0] {
-        line(
-            out,
-            body(-19.0, 15.0, z),
-            body(18.0, 15.0, z),
-            2.0,
-            GOLD,
-            1.0,
-        );
-        line(
-            out,
-            body(18.0, 15.0, z),
-            body(23.0, 11.0, z),
-            2.0,
-            GOLD,
-            1.0,
-        );
-        for x in [-10.0, 12.0] {
-            line(out, body(x, 8.0, z), body(x - 2.0, 15.0, z), 2.0, GOLD, 1.0);
-        }
-    }
+    // Far sleigh runner behind hull
+    runner(out, -side * 7.0, Rgb::hex(0xac6525));
 
     // Sack + Santa
     shape(out, -14.0, -3.0, 10.0, 11.0, GREEN);
@@ -225,11 +249,13 @@ fn push_santa(out: &mut Vec<Prim>, route: &Route, d: f64, t: f64) {
     stroke(out, -2.0, -20.0, 10.0, -21.0, 2.5, FUR);
     shape(out, 8.0, -18.0, 1.0, 1.0, DARK);
 
-    // Sleigh body + gold trim + reins
-    stroke(out, -19.0, 2.0, 15.0, 2.0, 16.0, RED);
-    stroke(out, -23.0, -6.0, -18.0, 4.0, 6.0, RED);
-    stroke(out, 15.0, 3.0, 20.0, -4.0, 5.0, RED);
-    stroke(out, -20.0, 0.0, 17.0, 0.0, 2.0, GOLD);
+    // Sleigh body + gold trim + near runner + reins
+    let hull = |u: f64, v: f64| body(u, v, side * 6.0);
+    line(out, hull(-19.0, 2.0), hull(15.0, 2.0), 16.0, RED, 1.0);
+    line(out, hull(-23.0, -6.0), hull(-18.0, 4.0), 6.0, RED, 1.0);
+    line(out, hull(15.0, 3.0), hull(20.0, -4.0), 5.0, RED, 1.0);
+    line(out, hull(-20.0, 0.0), hull(17.0, 0.0), 2.0, GOLD, 1.0);
+    runner(out, side * 7.0, GOLD);
     let mut rein = body(11.0, -6.0, 0.0);
     for i in 1..=10 {
         let end = route.frame(d + 11.0 + 6.0 * i as f64)(0.0, -6.0 - 0.05 * (i * i) as f64, 0.0);
@@ -240,25 +266,45 @@ fn push_santa(out: &mut Vec<Prim>, route: &Route, d: f64, t: f64) {
     // Reindeer team (Rudolph in front with glowing red nose!)
     for i in 0..2 {
         let deer = route.frame(d + 39.0 + i as f64 * 31.0);
-        let stroke = |out: &mut Vec<Prim>, u, v, a, b, width, color| {
-            line(out, deer(u, v, 0.0), deer(a, b, 0.0), width, color, 1.0);
+        let b = -5.0 - i as f64 * 3.0 + 2.0 * (t * 5.0 + i as f64).sin();
+        let pt = |u: f64, v: f64, z: f64| deer(u, v + b, z);
+        let stroke = |out: &mut Vec<Prim>, u, v, c, d, width, color| {
+            line(out, pt(u, v, 0.0), pt(c, d, 0.0), width, color, 1.0);
         };
         let shape = |out: &mut Vec<Prim>, u, v, rx, ry, color| {
-            let (x, y) = deer(u, v, 0.0);
+            let (x, y) = pt(u, v, 0.0);
             out.push(Prim::oval(x as f32, y as f32, rx, ry, color, 1.0, 0.75));
         };
-        let b = -5.0 - i as f64 * 3.0 + 2.0 * (t * 5.0 + i as f64).sin();
-        let kick = 4.0 * (t * 7.0 + i as f64).sin();
-        stroke(out, -4.0, b, 4.0, b, 10.0, DEER);
-        stroke(out, 5.0, b, 9.0, b - 9.0, 5.0, DEER);
-        stroke(out, 9.5, b - 10.0, 12.5, b - 10.0, 7.0, DEER);
-        stroke(out, 9.0, b - 11.0, 5.0, b - 18.0, 1.5, ANTLER);
-        stroke(out, 7.0, b - 14.0, 2.0, b - 15.0, 1.4, ANTLER);
-        stroke(out, 10.0, b - 12.0, 11.0, b - 17.0, 1.3, ANTLER);
-        shape(out, 12.0, b - 11.0, 1.0, 0.9, FUR);
+        // 3D legs behind torso
+        for leg in [-1.0, 1.0] {
+            for pair in [-1.0, 1.0] {
+                let reach = leg * (7.0 + pair * 4.0 * (t * 7.0 + i as f64).sin());
+                let knee = pt(reach, 6.0, pair * 3.0);
+                let hoof = pt(reach - 3.0, 10.0, pair * 4.0);
+                line(out, pt(leg * 5.0, 1.0, pair * 2.0), knee, 2.0, DEER, 1.0);
+                line(out, knee, hoof, 1.7, DEER, 1.0);
+                out.push(Prim::oval(
+                    hoof.0 as f32,
+                    hoof.1 as f32,
+                    1.1,
+                    1.1,
+                    Rgb::hex(0x3a2920),
+                    1.0,
+                    0.75,
+                ));
+            }
+        }
+        stroke(out, -4.0, 0.0, 4.0, 0.0, 10.0, DEER);
+        shape(out, -9.0, -2.0, 2.0, 1.7, FUR);
+        stroke(out, 5.0, 0.0, 9.0, -9.0, 5.0, DEER);
+        stroke(out, 9.5, -10.0, 12.5, -10.0, 7.0, DEER);
+        stroke(out, 9.0, -11.0, 5.0, -18.0, 1.5, ANTLER);
+        stroke(out, 7.0, -14.0, 2.0, -15.0, 1.4, ANTLER);
+        stroke(out, 10.0, -12.0, 11.0, -17.0, 1.3, ANTLER);
+        shape(out, 12.0, -11.0, 1.0, 0.9, FUR);
         if i == 1 {
             // Rudolph glowing nose!
-            let (x, y) = deer(16.0, b - 10.0, 0.0);
+            let (x, y) = pt(16.0, -10.0, 0.0);
             out.push(Prim::bulb(
                 x as f32,
                 y as f32,
@@ -269,12 +315,7 @@ fn push_santa(out: &mut Vec<Prim>, route: &Route, d: f64, t: f64) {
                 0.65,
             ));
         } else {
-            shape(out, 16.0, b - 10.0, 1.8, 1.6, Rgb::hex(0x412f2a));
-        }
-        shape(out, -9.0, b - 2.0, 2.0, 1.7, FUR);
-        for d in [-1.0, 1.0] {
-            stroke(out, 5.0 * d, b + 2.0, 11.0 * d + kick, b + 8.0, 2.0, DEER);
-            stroke(out, 4.0 * d, b + 2.0, 6.0 * d - kick, b + 10.0, 1.8, DEER);
+            shape(out, 16.0, -10.0, 1.8, 1.6, Rgb::hex(0x412f2a));
         }
     }
 }
@@ -300,7 +341,7 @@ fn parade(out: &mut Vec<Prim>, storm: &Storm, t: f64) {
             y: ground(x),
             scale: scale * 0.88,
         }
-        .dance(10.0 * t, 1);
+        .dance(10.0 * t, -1);
     } else {
         let rise = ease(t.min(Storm::PARADE_DURATION - t) / 1.4);
         let center = (storm.width * storm.parade_x).clamp(96.0 * scale, storm.width - 96.0 * scale);

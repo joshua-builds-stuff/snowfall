@@ -2,6 +2,8 @@
 #include "hypr.hpp"
 #include <wayland-client.h>
 #include "layer.h"
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -90,6 +92,7 @@ struct Buffer {
         if(data) munmap(data,bytes);
     }
     bool create(int w,int h) {
+        if(w<=0||h<=0) return false;
         bytes=size_t(w)*h*4;
         Fd f{memfd_create("snowfall",MFD_CLOEXEC)};
         if(f.fd<0 || ftruncate(f.fd,bytes)<0) return false;
@@ -97,8 +100,10 @@ struct Buffer {
         if(map==MAP_FAILED) return false;
         data=static_cast<snow::Color*>(map);
         auto pool=wl_shm_create_pool(shm,f.fd,int(bytes));
+        if(!pool) return false;
         handle=wl_shm_pool_create_buffer(pool,0,w,h,w*4,WL_SHM_FORMAT_ARGB8888);
         wl_shm_pool_destroy(pool);
+        if(!handle) return false;
         static const wl_buffer_listener listener{
             [](void* p,wl_buffer*){static_cast<Buffer*>(p)->busy=false;}
         };
@@ -112,7 +117,7 @@ struct Screen {
     wl_output* output=nullptr;
     wl_surface* surface=nullptr;
     zwlr_layer_surface_v1* layer=nullptr;
-    int w=0,h=0;
+    int w=0,h=0,outputScale=1,bufferScale=1;
     bool closed=false,blank=false,covered=false,dirty=true;
     std::unique_ptr<Buffer> buffers[2];
     std::unique_ptr<snow::Storm> storm;
@@ -120,6 +125,29 @@ struct Screen {
         if(layer) zwlr_layer_surface_v1_destroy(layer);
         if(surface) wl_surface_destroy(surface);
         if(output) wl_output_destroy(output);
+    }
+    void reconfigure(int nextW,int nextH,int nextScale) {
+        nextScale=wl_surface_get_version(surface)>=WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
+            ? std::max(1,nextScale) : 1;
+        uint64_t pw=uint64_t(nextW)*nextScale, ph=uint64_t(nextH)*nextScale;
+        if(nextW<=0||nextH<=0||pw>32768||ph>32768||pw*ph>100000000) {
+            std::fprintf(stderr,"Invalid layer dimensions %dx%d (scale %d)\n",nextW,nextH,nextScale);
+            failed=true;
+            return;
+        }
+        if(w==nextW && h==nextH && bufferScale==nextScale && storm) return;
+        w=nextW;h=nextH;bufferScale=nextScale;dirty=true;blank=false;
+        for(auto& b:buffers) b.reset();
+        if(wl_surface_get_version(surface)>=WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
+            wl_surface_set_buffer_scale(surface,bufferScale);
+        if(storm) {
+            storm->resize(double(pw),double(ph),double(bufferScale));
+        } else {
+            storm=std::make_unique<snow::Storm>(
+                double(pw),double(ph),double(bufferScale),
+                unsigned(Clock::now().time_since_epoch().count())+id);
+        }
+        std::fprintf(stderr,"Snowfall on %s (%dx%d logical, %dx scale)\n",name.c_str(),w,h,bufferScale);
     }
     void open(){
         surface=wl_compositor_create_surface(compositor);
@@ -137,11 +165,7 @@ struct Screen {
                     failed=true;
                     return;
                 }
-                if(s.w==int(w) && s.h==int(h)) return;
-                s.w=int(w);s.h=int(h);s.dirty=true;s.blank=false;
-                for(auto& b:s.buffers) b.reset();
-                s.storm=std::make_unique<snow::Storm>(w,h,1.,unsigned(Clock::now().time_since_epoch().count())+s.id);
-                std::fprintf(stderr,"Snowfall on %s (%ux%u logical pixels)\n",s.name.c_str(),w,h);
+                s.reconfigure(int(w),int(h),s.outputScale);
             },
             [](void* p,zwlr_layer_surface_v1*){static_cast<Screen*>(p)->closed=true;}
         };
@@ -154,25 +178,36 @@ struct Screen {
         wl_surface_commit(surface);
     }
     void draw(double dt,bool refresh) {
-        if(!storm || closed) return;
+        if(closed) return;
+        if(storm && outputScale!=bufferScale && w>0 && h>0) reconfigure(w,h,outputScale);
+        if(!storm) return;
         if(dirty||refresh) {
             snow::Layout l;
             try { l=hypr::layout(snapshot,name,w,h); }
             catch(const std::exception&) { /* Ignore an incomplete compositor update. */ }
             covered=l.hidden;
-            storm->setRoofs(prefs.ledges?l.ledges:std::vector<snow::Ledge>{});
+            if(prefs.ledges) {
+                for(auto& p:l.ledges) {
+                    p.left*=bufferScale;p.right*=bufferScale;
+                    p.y*=bufferScale;p.origin*=bufferScale;
+                }
+                storm->setRoofs(l.ledges);
+            } else {
+                storm->setRoofs({});
+            }
             dirty=false;
         }
         // A transparent frame keeps the layer configured for a later resume.
         bool hide=paused||covered;
         if(hide && blank) return;
+        const int pw=w*bufferScale, ph=h*bufferScale;
         for(auto& b:buffers) {
             if(!b) {
                 b=std::make_unique<Buffer>();
-                if(!b->create(w,h)) {perror("Snowfall shared buffer"); failed=true;return;}
+                if(!b->create(pw,ph)) {perror("Snowfall shared buffer"); failed=true;return;}
             }
             if(b->busy) continue;
-            snow::Canvas canvas{w,h,b->data};
+            snow::Canvas canvas{pw,ph,b->data};
             if(hide) canvas.clear();
             else {storm->step(dt,prefs);canvas.draw(*storm,prefs);}
             blank=hide;b->busy=true;
@@ -200,9 +235,12 @@ void global(void*,wl_registry* r,uint32_t id,const char* interface,uint32_t v) {
         static const wl_output_listener listener{
             [](void*,wl_output*,int32_t,int32_t,int32_t,int32_t,int32_t,const char*,const char*,int32_t){},
             [](void*,wl_output*,uint32_t,int32_t,int32_t,int32_t){},
-            [](void*,wl_output*){},[](void*,wl_output*,int32_t){},
+            [](void*,wl_output*){},
+            [](void* p,wl_output*,int32_t factor){
+                auto& s=*static_cast<Screen*>(p);s.outputScale=std::max(1,int(factor));s.dirty=true;
+            },
             [](void* p,wl_output*,const char* name){
-                auto& s=*static_cast<Screen*>(p);s.name=name;s.dirty=true;
+                auto& s=*static_cast<Screen*>(p);s.name=name?name:"";s.dirty=true;
             },
             [](void*,wl_output*,const char*){}
         };
@@ -224,6 +262,7 @@ void command(const std::string& c) {
             else s->storm->sendSleigh();
         }
         if(c=="clear") return;
+        paused=false;
         if(c=="party") prefs.characters=true;
         else prefs.sleigh=true;
     } else if(c=="tricks") prefs.tricks=!prefs.tricks;
@@ -247,7 +286,8 @@ int run(int control) {
     auto reg=wl_display_get_registry(display);
     static const wl_registry_listener registry{global,removed};
     wl_registry_add_listener(reg,&registry,nullptr);
-    if(wl_display_roundtrip(display)<0||!compositor||!shm||!shell) {
+    if(wl_display_roundtrip(display)<0||!compositor||!shm||!shell||
+       wl_display_roundtrip(display)<0) {
         std::fprintf(stderr,"Snowfall needs a Wayland compositor with layer-shell support, such as Hyprland.\n");
         return 1;
     }
@@ -262,15 +302,31 @@ int run(int control) {
             for(auto& s:screens) s->draw(duration<double>(now-last).count(),refresh);
             last=now;next=now+(paused?250ms:milliseconds(prefs.frameMs()));
         }
+        while(wl_display_prepare_read(display)!=0) {
+            if(wl_display_dispatch_pending(display)<0) {failed=true;break;}
+        }
+        if(failed) break;
         pollfd fds[]={{wl_display_get_fd(display),POLLIN,0},{control,POLLIN,0}};
         if(wl_display_flush(display)<0) {
-            if(errno!=EAGAIN) {failed=true;break;}
+            if(errno!=EAGAIN) {wl_display_cancel_read(display);failed=true;break;}
             fds[0].events|=POLLOUT;
         }
-        int ms=std::max(0,int(ceil<milliseconds>(next-Clock::now()).count()));
-        if(poll(fds,2,ms)<0) {if(errno==EINTR) continue;failed=true;break;}
-        if(fds[0].revents&(POLLHUP|POLLERR|POLLNVAL)) {failed=true;break;}
-        if((fds[0].revents&POLLIN) && wl_display_dispatch(display)<0) {failed=true;break;}
+        bool idle=paused && std::all_of(screens.begin(),screens.end(),[](const auto& s){return s->blank;});
+        int ms=idle?-1:std::max(0,int(ceil<milliseconds>(next-Clock::now()).count()));
+        if(poll(fds,2,ms)<0) {
+            wl_display_cancel_read(display);
+            if(errno==EINTR) continue;
+            failed=true;break;
+        }
+        if(fds[0].revents&(POLLHUP|POLLERR|POLLNVAL)) {wl_display_cancel_read(display);failed=true;break;}
+        if(fds[0].revents&POLLIN) {
+            if(wl_display_read_events(display)<0 || wl_display_dispatch_pending(display)<0) {
+                failed=true;break;
+            }
+            if(paused) next=Clock::now();
+        } else {
+            wl_display_cancel_read(display);
+        }
         if(fds[1].revents&POLLIN) {
             char text[64];
             auto n=recv(control,text,sizeof text,0);

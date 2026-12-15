@@ -46,18 +46,25 @@
     }
     click(Potato);
     assert(std::abs(timer.timeInterval-prefs.frameMs()/1000.)<.00001);
+    assert(std::abs(timer.tolerance-.004)<.0001);
     click(Tricks);
     click(Characters);
+    click(Pause);assert(paused);
     click(Parade);
-    assert(prefs.characters);
+    assert(!paused && prefs.characters);
     int saved=int([NSUserDefaults.standardUserDefaults integerForKey:@"settings"]);
     assert(Options::unpack(saved).pack()==prefs.pack());
     click(Pause);assert(paused);
     for(SnowPanel *p in panels)assert(!p.visible);
     click(Pause);assert(!paused);
+    SnowPanel *first=panels.firstObject;
+    double ageBefore=((SnowView *)first.contentView)->storm->age;
+    [self rebuild];
+    assert(panels.firstObject==first && ((SnowView *)panels.firstObject.contentView)->storm->age>=ageBefore);
     click(Clear);
     for(SnowPanel *p in panels)assert(((SnowView *)p.contentView)->storm->age<1);
-    click(Fly);
+    click(Pause);assert(paused);
+    click(Fly);assert(!paused && prefs.sleigh);
     for(SnowPanel *p in panels)assert(((SnowView *)p.contentView)->storm->flight()<.1);
     puts("PASS Mac panel, light show menu, animation, bottom edge, pause, resume, clear and sleigh");
     fflush(stdout);

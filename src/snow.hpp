@@ -62,6 +62,11 @@ struct Storm {
     std::mt19937 generator;
     // Top and side strips only. This avoids another full-screen bitmap.
     mutable std::vector<std::uint32_t> needles;
+    mutable int needleW=0, needleH=0;
+    mutable double needleScale=0;
+    mutable std::vector<float> groundWave;
+    mutable int groundW=0;
+    mutable double groundScale=0, groundPhase=0;
     std::vector<Flake> flakes;
     std::vector<Ledge> roofs;
     std::vector<Bank> banks;
@@ -71,6 +76,19 @@ struct Storm {
         windPhase=random()*6.28;
         planFlight(10+random()*6);
         planParade(5+random()*4);
+    }
+    void resize(double w, double h, double s) {
+        if (width>0 && height>0) {
+            double sx=w/width, sy=h/height;
+            for (auto& f:flakes) {
+                f.x*=sx;
+                if (f.x<0 || f.x>=w) f.x=0;
+                f.y*=sy;
+            }
+        }
+        width=w; height=h; scale=s;
+        needles.clear(); needleW=needleH=0; needleScale=0;
+        groundWave.clear(); groundW=0; groundScale=groundPhase=0;
     }
     void setRoofs(const std::vector<Ledge>& incoming) {
         roofs=incoming;
@@ -113,12 +131,14 @@ struct Storm {
         for (auto& b:banks) b.age=std::min(100.,b.age+dt*factor);
         stepWeather(*this,dt,opt.intensity,opt.ledges,opt.potato);
     }
+    static double bankWave(double u, double phase) {
+        return .66+.15*std::sin(u*.024+phase)+.115*std::cos(u*.011-phase)
+            +.05*std::sin(u*.077+phase)+.025*std::cos(u*.145);
+    }
     double depth(double x, double elapsed, bool roof, double phase) const {
-        double u=x/scale;
         double cap=roof?6*scale:std::min(height*.02,30*scale);
         double fullness=1-std::exp(-elapsed/(roof?22:36));
-        return cap*fullness*(.66+.15*std::sin(u*.024+phase)+.115*std::cos(u*.011-phase)
-                            +.05*std::sin(u*.077+phase)+.025*std::cos(u*.145));
+        return cap*fullness*bankWave(x/scale,phase);
     }
 };
 }

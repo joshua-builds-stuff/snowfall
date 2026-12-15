@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::sync::{Arc, Mutex};
 
@@ -9,6 +10,7 @@ use crate::hypr::{self, Snapshot};
 use crate::snow::{Backdrop, Ledge, Options, Rgb, Storm, christmas_light};
 
 pub const EFFECT_SLOT: u32 = 1;
+const GARLAND_MARGIN: f32 = 26.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -63,11 +65,19 @@ struct BankInst {
     params: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct TexQuad {
+    rect: [f32; 4],
+}
+
 /// Shared control state synchronized across all display overlays.
 pub struct SharedConfig {
     pub options: Options,
     pub paused: bool,
     pub saver_active: bool,
+    pub saver_pids: BTreeSet<u32>,
+    pub legacy_savers: u32,
     pub backdrop: Backdrop,
     pub screensaver: bool,
     pub clear_seq: u64,
@@ -83,11 +93,33 @@ impl SharedConfig {
         self.paused || self.saver_active
     }
 
+    pub fn sync_saver_active(&mut self) {
+        self.saver_active = !self.saver_pids.is_empty() || self.legacy_savers > 0;
+    }
+
+    pub fn prune_dead_savers(&mut self) -> bool {
+        if self.saver_pids.is_empty() {
+            return false;
+        }
+        let before = self.saver_pids.len();
+        self.saver_pids.retain(|&pid| {
+            if pid == 0 {
+                return false;
+            }
+            let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+            rc == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+        });
+        self.sync_saver_active();
+        self.saver_pids.len() != before
+    }
+
     pub fn new(options: Options, screensaver: bool, backdrop: Backdrop) -> Self {
         Self {
             options,
             paused: false,
             saver_active: false,
+            saver_pids: BTreeSet::new(),
+            legacy_savers: 0,
             backdrop,
             screensaver,
             clear_seq: 0,
@@ -104,6 +136,8 @@ impl SharedConfig {
 pub struct OverlayState {
     pub screensaver: bool,
     pub show_clock: bool,
+    pub clock_24h: bool,
+    pub clock_minute: i64,
     pub clock_time: String,
     pub clock_date: String,
     pub slow_animation: bool,
@@ -113,11 +147,24 @@ pub struct OverlayState {
 }
 
 impl OverlayState {
-    pub fn new(screensaver: bool, show_clock: bool, shared: Arc<Mutex<SharedConfig>>) -> Self {
-        let (clock_time, clock_date) = format_local_clock();
+    pub fn new(
+        screensaver: bool,
+        show_clock: bool,
+        clock_24h: bool,
+        shared: Arc<Mutex<SharedConfig>>,
+    ) -> Self {
+        let now = unsafe { libc::time(std::ptr::null_mut()) };
+        let clock_minute = now.div_euclid(60);
+        let (clock_time, clock_date) = if screensaver && show_clock {
+            format_local_clock_at(now, clock_24h)
+        } else {
+            (String::new(), String::new())
+        };
         Self {
             screensaver,
             show_clock,
+            clock_24h,
+            clock_minute,
             clock_time,
             clock_date,
             slow_animation: false,
@@ -128,21 +175,20 @@ impl OverlayState {
     }
 }
 
-pub fn format_local_clock() -> (String, String) {
+pub fn format_local_clock_at(now: libc::time_t, clock_24h: bool) -> (String, String) {
     // Use libc::localtime_r so we have zero extra date/time crates.
-    let mut now: libc::time_t = 0;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe {
-        libc::time(&mut now);
         libc::localtime_r(&now, &mut tm);
     }
     let mut tbuf = [0u8; 32];
     let mut dbuf = [0u8; 64];
+    let fmt = if clock_24h { c"%H:%M" } else { c"%I:%M %p" };
     let tlen = unsafe {
         libc::strftime(
             tbuf.as_mut_ptr() as *mut libc::c_char,
             tbuf.len(),
-            c"%I:%M %p".as_ptr(),
+            fmt.as_ptr(),
             &tm,
         )
     };
@@ -154,11 +200,25 @@ pub fn format_local_clock() -> (String, String) {
             &tm,
         )
     };
-    let time_s = String::from_utf8_lossy(&tbuf[..tlen])
-        .trim_start_matches('0')
-        .to_string();
+    let time_raw = String::from_utf8_lossy(&tbuf[..tlen]);
+    let time_s = if clock_24h {
+        time_raw.to_string()
+    } else {
+        time_raw.trim_start_matches('0').to_string()
+    };
     let date_s = String::from_utf8_lossy(&dbuf[..dlen]).to_string();
     (time_s, date_s)
+}
+
+struct GarlandEdge {
+    _tex: wgpu::Texture,
+    bg: wgpu::BindGroup,
+}
+
+struct GarlandCache {
+    key: (u32, u32, u32, bool),
+    edges: [GarlandEdge; 3],
+    quad_buf: wgpu::Buffer,
 }
 
 struct Pipelines {
@@ -167,11 +227,13 @@ struct Pipelines {
     bg_pipeline: wgpu::RenderPipeline,
     prim_pipeline: wgpu::RenderPipeline,
     bank_pipeline: wgpu::RenderPipeline,
+    tex_pipeline: wgpu::RenderPipeline,
+    globals_bgl: wgpu::BindGroupLayout,
+    tex_bgl: wgpu::BindGroupLayout,
+    tex_sampler: wgpu::Sampler,
     globals_buf: wgpu::Buffer,
     globals_bg: wgpu::BindGroup,
-    garland_buf: Option<wgpu::Buffer>,
-    garland_count: u32,
-    garland_size: (u32, u32),
+    garland: Option<GarlandCache>,
     dyn_prim_buf: wgpu::Buffer,
     dyn_prim_cap: usize,
     bank_buf: wgpu::Buffer,
@@ -185,7 +247,7 @@ impl Pipelines {
             source: wgpu::ShaderSource::Wgsl(include_str!("snowfall.wgsl").into()),
         });
 
-        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let globals_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("snowfall_globals_bgl"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -199,9 +261,37 @@ impl Pipelines {
             }],
         });
 
+        let tex_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("snowfall_tex_bgl"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("snowfall_layout"),
-            bind_group_layouts: &[Some(&bgl)],
+            bind_group_layouts: &[Some(&globals_bgl)],
+            immediate_size: 0,
+        });
+
+        let tex_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("snowfall_tex_layout"),
+            bind_group_layouts: &[Some(&globals_bgl), Some(&tex_bgl)],
             immediate_size: 0,
         });
 
@@ -284,6 +374,36 @@ impl Pipelines {
                 module: &shader,
                 entry_point: Some("fs_bank"),
                 compilation_options: Default::default(),
+                targets: std::slice::from_ref(&target),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let tex_attrs = wgpu::vertex_attr_array![0 => Float32x4];
+        let tex_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("snowfall_tex"),
+            layout: Some(&tex_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_tex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<TexQuad>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &tex_attrs,
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_tex"),
+                compilation_options: Default::default(),
                 targets: &[target],
             }),
             primitive: wgpu::PrimitiveState {
@@ -296,6 +416,15 @@ impl Pipelines {
             cache: None,
         });
 
+        let tex_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("snowfall_garland_sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
         let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("snowfall_globals"),
             size: std::mem::size_of::<Globals>() as u64,
@@ -304,7 +433,7 @@ impl Pipelines {
         });
         let globals_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("snowfall_globals_bg"),
-            layout: &bgl,
+            layout: &globals_bgl,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: globals_buf.as_entire_binding(),
@@ -333,11 +462,13 @@ impl Pipelines {
             bg_pipeline,
             prim_pipeline,
             bank_pipeline,
+            tex_pipeline,
+            globals_bgl,
+            tex_bgl,
+            tex_sampler,
             globals_buf,
             globals_bg,
-            garland_buf: None,
-            garland_count: 0,
-            garland_size: (0, 0),
+            garland: None,
             dyn_prim_buf,
             dyn_prim_cap,
             bank_buf,
@@ -345,27 +476,171 @@ impl Pipelines {
         }
     }
 
-    fn ensure_garland(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, lw: f32, lh: f32) {
-        let key = (lw.round() as u32, lh.round() as u32);
-        if self.garland_buf.is_some() && self.garland_size == key {
+    fn ensure_garland(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        lw: f32,
+        lh: f32,
+        scale: f32,
+        srgb_blend: bool,
+    ) {
+        let max_dim = device.limits().max_texture_dimension_2d.max(1);
+        let lw_px = ((lw * scale).ceil().max(1.0) as u32).min(max_dim);
+        let lh_px = ((lh * scale).ceil().max(1.0) as u32).min(max_dim);
+        let margin_px = ((GARLAND_MARGIN * scale).ceil().max(1.0) as u32).min(max_dim);
+        let scale_key = (scale * 1000.0).round() as u32;
+        let key = (lw_px, lh_px, scale_key, srgb_blend);
+        if self.garland.as_ref().is_some_and(|g| g.key == key) {
             return;
         }
-        let prims = build_static_garland(lw as f64, lh as f64);
-        self.garland_count = prims.len() as u32;
-        self.garland_size = key;
-        if prims.is_empty() {
-            self.garland_buf = None;
-            return;
-        }
-        let bytes = bytemuck::cast_slice(&prims);
-        let buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("snowfall_garland_static"),
-            size: bytes.len() as u64,
+
+        let dims = [
+            (lw_px, margin_px), // Top
+            (margin_px, lh_px), // Left
+            (margin_px, lh_px), // Right
+        ];
+        let top_lw = lw_px as f32 / scale;
+        let top_lh = margin_px as f32 / scale;
+        let side_lw = margin_px as f32 / scale;
+        let side_lh = lh_px as f32 / scale;
+
+        let quads = [
+            TexQuad {
+                rect: [0.0, 0.0, top_lw, top_lh],
+            },
+            TexQuad {
+                rect: [0.0, 0.0, side_lw, side_lh],
+            },
+            TexQuad {
+                rect: [lw - side_lw, 0.0, lw, side_lh],
+            },
+        ];
+        let quad_bytes = bytemuck::cast_slice(&quads);
+        let quad_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("snowfall_garland_quads"),
+            size: quad_bytes.len() as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(&buf, 0, bytes);
-        self.garland_buf = Some(buf);
+        queue.write_buffer(&quad_buf, 0, quad_bytes);
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("snowfall_garland_bake"),
+        });
+        let mut edges: Vec<GarlandEdge> = Vec::with_capacity(3);
+        let prim_sets = build_static_garland(lw as f64, lh as f64, side_lw as f64);
+
+        for (edge_idx, ((pw, ph), prims)) in dims.into_iter().zip(prim_sets).enumerate() {
+            let tex = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("snowfall_garland_edge"),
+                size: wgpu::Extent3d {
+                    width: pw,
+                    height: ph,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+            let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("snowfall_garland_edge_bg"),
+                layout: &self.tex_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.tex_sampler),
+                    },
+                ],
+            });
+
+            let tex_lw = pw as f32 / scale;
+            let tex_lh = ph as f32 / scale;
+            let globals = Globals {
+                logical_size: [tex_lw, tex_lh],
+                time: 0.0,
+                srgb_blend: if srgb_blend { 1.0 } else { 0.0 },
+                backdrop_mode: 0,
+                scale,
+                _pad0: 0,
+                _pad1: 0,
+            };
+            let ubuf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("snowfall_garland_globals"),
+                size: std::mem::size_of::<Globals>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&ubuf, 0, bytemuck::bytes_of(&globals));
+            let ubg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("snowfall_garland_globals_bg"),
+                layout: &self.globals_bgl,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: ubuf.as_entire_binding(),
+                }],
+            });
+
+            let vbuf = (!prims.is_empty()).then(|| {
+                let bytes = bytemuck::cast_slice(&prims);
+                let buf = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("snowfall_garland_bake_prims"),
+                    size: bytes.len() as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                queue.write_buffer(&buf, 0, bytes);
+                buf
+            });
+
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(match edge_idx {
+                    0 => "snowfall_garland_top",
+                    1 => "snowfall_garland_left",
+                    _ => "snowfall_garland_right",
+                }),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            if let Some(ref vb) = vbuf {
+                pass.set_pipeline(&self.prim_pipeline);
+                pass.set_bind_group(0, &ubg, &[]);
+                pass.set_vertex_buffer(0, vb.slice(..));
+                pass.draw(0..4, 0..prims.len() as u32);
+            }
+            drop(pass);
+            edges.push(GarlandEdge { _tex: tex, bg });
+        }
+
+        queue.submit(Some(encoder.finish()));
+        let Ok(edges) = edges.try_into() else {
+            return;
+        };
+        self.garland = Some(GarlandCache {
+            key,
+            edges,
+            quad_buf,
+        });
     }
 
     fn ensure_dyn_cap(&mut self, device: &wgpu::Device, needed: usize) {
@@ -397,9 +672,13 @@ impl Pipelines {
     }
 }
 
-/// Builds the static evergreen pine boughs along Top, Left, Right edges ONCE per resize.
-fn build_static_garland(w: f64, h: f64) -> Vec<Prim> {
-    let mut out = Vec::with_capacity(((w + 2.0 * h) * 2.0) as usize);
+/// Builds the static evergreen pine boughs along Top, Left, Right edges ONCE per resize/scale.
+fn build_static_garland(w: f64, h: f64, right_tex_w: f64) -> [Vec<Prim>; 3] {
+    let mut edges = [
+        Vec::with_capacity((w * 2.0) as usize),
+        Vec::with_capacity((h * 2.0) as usize),
+        Vec::with_capacity((h * 2.0) as usize),
+    ];
     const C_STEM: Rgb = Rgb::hex(0x173831);
     const C_DARK: Rgb = Rgb::hex(0x20594a);
     const C_MID: Rgb = Rgb::hex(0x477e60);
@@ -409,7 +688,7 @@ fn build_static_garland(w: f64, h: f64) -> Vec<Prim> {
     let side_count = ((h - 20.0) / 24.0).round().max(0.0) as i32;
     let top_count = ((w - 12.0) / 24.0).round().max(0.0) as i32;
 
-    for edge in 0..3 {
+    for (edge, out) in edges.iter_mut().enumerate() {
         let top = edge == 0;
         let len = if top { w } else { h };
         let swags = (len / 210.0).round().max(1.0);
@@ -423,7 +702,7 @@ fn build_static_garland(w: f64, h: f64) -> Vec<Prim> {
             } else if edge == 1 {
                 v
             } else {
-                w - v
+                right_tex_w - v
             };
             let y = if top { v } else { u };
             (x as f32, y as f32)
@@ -455,16 +734,10 @@ fn build_static_garland(w: f64, h: f64) -> Vec<Prim> {
             stroke(bu, bv - 5.0, bu, bv, 2.0, C_SOCKET);
         }
     }
-    out
+    edges
 }
 
 fn push_bulbs(out: &mut Vec<Prim>, w: f64, h: f64, time: f64, mode: u8, potato: bool) {
-    const TWINKLE: [Rgb; 4] = [
-        Rgb::hex(0xff6962),
-        Rgb::hex(0xffd275),
-        Rgb::hex(0x83e0c7),
-        Rgb::hex(0xffe7a2),
-    ];
     let side_count = ((h - 20.0) / 24.0).round().max(0.0) as i32;
     let top_count = ((w - 12.0) / 24.0).round().max(0.0) as i32;
 
@@ -494,26 +767,19 @@ fn push_bulbs(out: &mut Vec<Prim>, w: f64, h: f64, time: f64, mode: u8, potato: 
             } as f32;
             let y = (if top { v } else { u }) as f32;
 
-            if mode == 1 {
-                let c = TWINKLE[((i + edge) as usize) % 4];
-                let glow = (0.30 + 0.10 * (time * 1.4 + i as f64 + edge as f64).sin()) as f32;
-                let halo = if potato { 10.0 } else { 18.0 };
-                out.push(Prim::bulb(x, y, [rx, ry], halo, 0.72, c, glow));
+            let index = if edge == 1 {
+                side_count - 1 - i
             } else {
-                let index = if edge == 1 {
-                    side_count - 1 - i
-                } else {
-                    side_count + i + if top { 0 } else { top_count }
-                };
-                let b = christmas_light(index, side_count, top_count, time, mode);
-                let halo = if potato {
-                    6.0 + 6.0 * b.power
-                } else {
-                    14.0 + 14.0 * b.power
-                };
-                let glow = 0.10 + 0.72 * b.power;
-                out.push(Prim::bulb(x, y, [rx, ry], halo, b.power, b.color, glow));
-            }
+                side_count + i + if top { 0 } else { top_count }
+            };
+            let b = christmas_light(index, side_count, top_count, time, mode);
+            let halo = if potato {
+                6.0 + 6.0 * b.power
+            } else {
+                14.0 + 14.0 * b.power
+            };
+            let glow = 0.10 + 0.72 * b.power;
+            out.push(Prim::bulb(x, y, [rx, ry], halo, b.power, b.color, glow));
         }
     }
 }
@@ -699,9 +965,15 @@ impl SnowCompositor {
     ) -> Self {
         let mut storm = Storm::new(width, height, seed);
         // Pre-warm slightly so headless snapshots and initial screensaver frames look alive right away
-        let (opt, screensaver, last_sleigh_seq, last_party_seq) = {
+        let (opt, screensaver, last_clear_seq, last_sleigh_seq, last_party_seq) = {
             let cfg = shared.lock().unwrap();
-            (cfg.options, cfg.screensaver, cfg.sleigh_seq, cfg.party_seq)
+            (
+                cfg.options,
+                cfg.screensaver,
+                cfg.clear_seq,
+                cfg.sleigh_seq,
+                cfg.party_seq,
+            )
         };
         if screensaver {
             storm.age = 24.0;
@@ -716,7 +988,7 @@ impl SnowCompositor {
             pipelines: None,
             dyn_prims: Vec::with_capacity(4096),
             banks: Vec::with_capacity(32),
-            last_clear_seq: 0,
+            last_clear_seq,
             last_sleigh_seq,
             last_party_seq,
             last_snap_seq: u64::MAX,
@@ -754,7 +1026,8 @@ impl Compositor<OverlayState> for SnowCompositor {
         }
 
         let (opt, paused, backdrop, screensaver, clear_seq, sleigh_seq, party_seq, snap_opt) = {
-            let cfg = self.shared.lock().unwrap();
+            let mut cfg = self.shared.lock().unwrap();
+            cfg.prune_dead_savers();
             let resized = (self.storm.width - lw as f64).abs() >= 0.5
                 || (self.storm.height - lh as f64).abs() >= 0.5;
             let snap_opt = if resized || cfg.snapshot_seq != self.last_snap_seq {
@@ -898,11 +1171,12 @@ impl Compositor<OverlayState> for SnowCompositor {
             }
         }
 
-        // Upload static garland (once per resize) + dynamic buffers via Rune's reused staging pool
+        // Bake static garland (once per resize/scale/format) + upload dynamic buffers via Rune's reused staging pool
+        let srgb_blend = f.srgb_blend();
         let globals = Globals {
             logical_size: [lw, lh],
             time: self.storm.time as f32,
-            srgb_blend: if f.srgb_blend() { 1.0 } else { 0.0 },
+            srgb_blend: if srgb_blend { 1.0 } else { 0.0 },
             backdrop_mode: backdrop.mode_id(),
             scale,
             _pad0: 0,
@@ -911,7 +1185,7 @@ impl Compositor<OverlayState> for SnowCompositor {
 
         let p = self.pipelines.as_mut().unwrap();
         if opt.greenery {
-            p.ensure_garland(f.device, f.queue, lw, lh);
+            p.ensure_garland(f.device, f.queue, lw, lh, scale, srgb_blend);
         }
         p.ensure_dyn_cap(f.device, self.dyn_prims.len());
         p.ensure_bank_cap(f.device, self.banks.len());
@@ -925,7 +1199,7 @@ impl Compositor<OverlayState> for SnowCompositor {
         }
 
         let draw_bg = backdrop != Backdrop::Clear;
-        let draw_garland = opt.greenery && p.garland_buf.is_some() && p.garland_count > 0;
+        let draw_garland = opt.greenery && p.garland.is_some();
         let dyn_count = self.dyn_prims.len() as u32;
         let bank_count = self.banks.len() as u32;
         let clear = f.rt.clear_color();
@@ -941,10 +1215,15 @@ impl Compositor<OverlayState> for SnowCompositor {
                 pass.set_pipeline(&p.bg_pipeline);
                 pass.draw(0..3, 0..1);
             }
-            if draw_garland && let Some(gbuf) = &p.garland_buf {
-                pass.set_pipeline(&p.prim_pipeline);
-                pass.set_vertex_buffer(0, gbuf.slice(..));
-                pass.draw(0..4, 0..p.garland_count);
+            if draw_garland && let Some(g) = &p.garland {
+                pass.set_pipeline(&p.tex_pipeline);
+                let stride = std::mem::size_of::<TexQuad>() as u64;
+                for (i, edge) in g.edges.iter().enumerate() {
+                    let offset = i as u64 * stride;
+                    pass.set_bind_group(1, &edge.bg, &[]);
+                    pass.set_vertex_buffer(0, g.quad_buf.slice(offset..offset + stride));
+                    pass.draw(0..4, 0..1);
+                }
             }
             if dyn_count > 0 {
                 pass.set_pipeline(&p.prim_pipeline);

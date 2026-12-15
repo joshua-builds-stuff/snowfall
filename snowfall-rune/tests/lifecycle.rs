@@ -35,12 +35,23 @@ fn check_saver(display: &std::ffi::OsStr, success: bool) {
         );
     }
     let mut buf = [0; 64];
+    let mut pids = Vec::new();
     for expected in ["saver-begin", "saver-end"] {
         let n = socket
             .recv(&mut buf)
             .unwrap_or_else(|e| panic!("missing {expected}: {e}"));
-        assert_eq!(&buf[..n], expected.as_bytes());
+        let msg = std::str::from_utf8(&buf[..n]).unwrap();
+        let pid_str = msg
+            .strip_prefix(expected)
+            .and_then(|rest| rest.strip_prefix(' '))
+            .unwrap_or_else(|| panic!("unexpected {expected} message: {msg:?}"));
+        let pid: u32 = pid_str
+            .parse()
+            .unwrap_or_else(|e| panic!("invalid pid in {msg:?}: {e}"));
+        assert!(pid > 0);
+        pids.push(pid);
     }
+    assert_eq!(pids[0], pids[1]);
 }
 
 #[test]

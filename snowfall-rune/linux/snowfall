@@ -11,53 +11,102 @@ esac
 action=${1:-start}
 case "$action" in
     help|-h|--help) exec "$app" help ;;
-    run|screensaver|saver|status) exec "$app" "$@" ;;
+    run|screensaver|saver) exec "$app" "$@" ;;
+    status)
+        if "$app" status; then
+            echo 'Snowfall is running. Use ./snowfall menu for controls.'
+            exit 0
+        fi
+        echo 'Snowfall is stopped. Start with ./snowfall' >&2
+        exit 1
+        ;;
     start)
         exec "$app" start
         ;;
 esac
+
+choose() {
+    if command -v walker >/dev/null 2>&1; then
+        printf '%s\n' "$1" | walker --dmenu || return 1
+    else
+        printf '%s\nType a command: ' "$1"
+        read -r choice || return 1
+        printf '%s\n' "$choice"
+    fi
+}
+
 if ! "$app" status; then
+    if [ "$action" = menu ]; then
+        choices='start       Start Snowfall overlay
+screensaver Run the fullscreen screensaver'
+        choice=$(choose "$choices") || exit 0
+        action=${choice%% *}
+        case "$action" in
+            saver|screensaver) exec "$app" screensaver ;;
+            start) exec "$app" start ;;
+            '') exit 0 ;;
+            *) echo 'Unknown command. Try ./snowfall help' >&2; exit 2 ;;
+        esac
+    fi
     echo 'Snowfall is stopped. Start with ./snowfall or run ./snowfall screensaver.' >&2
     exit 1
 fi
+
 if [ "$action" = menu ]; then
-    choices='screensaver Run the fullscreen screensaver
+    cfg=${XDG_CONFIG_HOME:-${HOME:-}/.config}/snowfall/settings
+    v=29
+    if [ -r "$cfg" ] && read -r raw <"$cfg"; then
+        case "$raw" in
+            ''|*[!0-9]*) ;;
+            *)
+                if [ "$raw" -ge 0 ] && [ "$raw" -lt 8192 ]; then
+                    w=$(( (raw & 3) | ((raw >> 7) & 4) ))
+                    l=$(( (raw >> 5) & 15 ))
+                    if [ "$w" -lt 7 ] && [ "$l" -lt 11 ]; then
+                        v=$raw
+                    fi
+                fi
+                ;;
+        esac
+    fi
+    weather=$(( (v & 3) | ((v >> 7) & 4) ))
+    lights=$(( (v >> 5) & 15 ))
+    mark_eq() { [ "$1" -eq "$2" ] && printf ' ●' || :; }
+    mark_bit() { [ $(( v & $1 )) -ne 0 ] && printf ' ●' || :; }
+    mark_zero() { [ $(( v & $1 )) -eq 0 ] && printf ' ●' || :; }
+
+    choices="screensaver Run the fullscreen screensaver
 santa     Send Santa now
 party     Dance party now
-tour      Lights  · Grand tour
-classic   Lights  · Classic show
-twinkle   Lights  · Gentle twinkle
-warm      Lights  · Warm white
-candy     Lights  · Candy cane
-aurora    Lights  · Aurora
-cascade   Lights  · Snow cascade
-rainbow   Lights  · Rainbow chase
-fireplace Lights  · Fireplace
-stars     Lights  · Star sparkle
-bells     Lights  · Christmas bells
-garland   Toggle evergreens and lights
-ledges    Toggle snow on window tops
-sleigh    Toggle occasional sleigh
-tricks    Toggle sleigh stunts
-characters Toggle winter characters
-potato    Toggle Potato mode
-flurries  Light snowfall
-steady    Steady snowfall
-heavy     Heavy snowfall
-blizzard  Blizzard
-powder    Powder puff
-diamond   Diamond dust
-globe     Snow globe
+tour      Lights  · Grand tour$(mark_eq "$lights" 10)
+classic   Lights  · Classic show$(mark_eq "$lights" 0)
+twinkle   Lights  · Gentle twinkle$(mark_eq "$lights" 1)
+warm      Lights  · Warm white$(mark_eq "$lights" 2)
+candy     Lights  · Candy cane$(mark_eq "$lights" 3)
+aurora    Lights  · Aurora$(mark_eq "$lights" 4)
+cascade   Lights  · Snow cascade$(mark_eq "$lights" 5)
+rainbow   Lights  · Rainbow chase$(mark_eq "$lights" 6)
+fireplace Lights  · Fireplace$(mark_eq "$lights" 7)
+stars     Lights  · Star sparkle$(mark_eq "$lights" 8)
+bells     Lights  · Christmas bells$(mark_eq "$lights" 9)
+garland   Toggle evergreens and lights$(mark_bit 8)
+ledges    Toggle snow on window tops$(mark_bit 4)
+sleigh    Toggle occasional sleigh$(mark_bit 16)
+tricks    Toggle sleigh stunts$(mark_zero 1024)
+characters Toggle winter characters$(mark_zero 2048)
+potato    Toggle Potato mode$(mark_bit 4096)
+flurries  Light snowfall$(mark_eq "$weather" 0)
+steady    Steady snowfall$(mark_eq "$weather" 1)
+heavy     Heavy snowfall$(mark_eq "$weather" 2)
+blizzard  Blizzard$(mark_eq "$weather" 3)
+powder    Powder puff$(mark_eq "$weather" 4)
+diamond   Diamond dust$(mark_eq "$weather" 5)
+globe     Snow globe$(mark_eq "$weather" 6)
 clear     Clear drifts
 pause     Pause and hide
 resume    Resume snowfall
-quit      Quit Snowfall'
-    if command -v walker >/dev/null 2>&1; then
-        choice=$(printf '%s\n' "$choices" | walker --dmenu) || exit 0
-    else
-        printf '%s\nType a command: ' "$choices"
-        read -r choice || exit 0
-    fi
+quit      Quit Snowfall"
+    choice=$(choose "$choices") || exit 0
     action=${choice%% *}
     case "$action" in
         saver) action=screensaver ;;
