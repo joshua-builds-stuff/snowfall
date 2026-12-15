@@ -30,9 +30,12 @@ int main(){
     }
     command(Pause);assert(paused);
     command(Pause);assert(!paused);
-    assert(prefs.lightShow);
-    command(LightShow);assert(!prefs.lightShow && prefs.greenery);
-    command(Clear);command(Heavy);command(Roofs);command(Garland);command(Sleigh);
+    for(int i=0;i<lightCount;++i) { command(LightsBase+i);assert(prefs.lights==i && prefs.greenery); }
+    for(int i=0;i<weatherCount;++i) { command(WeatherBase+i);assert(prefs.intensity==i); }
+    command(Potato);command(Tricks);command(Characters);
+    assert(prefs.potato && !prefs.tricks && !prefs.characters);
+    command(Parade);assert(prefs.characters);
+    command(Clear);command(WeatherBase+2);command(Roofs);command(Garland);command(Sleigh);
     assert(!prefs.ledges && !prefs.greenery && !prefs.sleigh && prefs.intensity==2);
     command(Fly);
     for(auto& d:displays){
@@ -42,7 +45,7 @@ int main(){
     }
     DWORD value=0,n=sizeof value;
     assert(RegGetValueW(HKEY_CURRENT_USER,key,L"Settings",RRF_RT_REG_DWORD,nullptr,&value,&n)==ERROR_SUCCESS);
-    assert(int(value)==prefs.pack() && !Options::unpack(int(value)).lightShow);
+    assert(int(value)==prefs.pack() && Options::unpack(int(value)).lights==lightCount-1);
     assert(RegOverridePredefKey(HKEY_CURRENT_USER,nullptr)==ERROR_SUCCESS);
     RegCloseKey(scratch);
     assert(RegDeleteTreeW(HKEY_CURRENT_USER,name.c_str())==ERROR_SUCCESS);

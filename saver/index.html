@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Snowfall · Christmas screensaver</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: #09142a }
+  body { font: 16px/1.5 system-ui, sans-serif; color: #fffaf0; overflow: hidden }
+  #stage, canvas, main { position: fixed; inset: 0; width: 100%; height: 100% }
+  canvas { display: block; pointer-events: none }
+  main {
+    overflow: auto;
+    background: linear-gradient(90deg, rgba(4,14,37,.84), rgba(6,17,44,.52) 37%, transparent 73%);
+  }
+  .welcome {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    min-height: 100%; padding: 2rem max(7vw,1.5rem,env(safe-area-inset-left));
+  }
+  .eyebrow {
+    display: flex; align-items: center; gap: .85rem; font-size: .78rem; font-weight: 600;
+    color: #ffe4a0; text-transform: uppercase; letter-spacing: .21em;
+  }
+  h1 {
+    margin: .1em 0 .28em -.045em; font: 400 clamp(4.5rem,11vw,12rem)/1 Georgia, "Times New Roman", serif;
+    letter-spacing: -.055em; text-shadow: 0 6px 45px #07183880;
+  }
+  .controls { display: flex; gap: .8rem; flex-wrap: wrap }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: .65rem;
+    border: 1px solid #fbfaff8c; border-radius: 100px; color: inherit; background: #0d244991;
+    font: 600 1rem/1.25 system-ui, sans-serif; padding: .96rem 1.45rem; cursor: pointer;
+  }
+  #start { border-color: #ffe5ac; background: #ffe5ac; color: #17253c }
+  button:hover { background: #26436c }
+  #start:hover { background: #fff2d4 }
+  button:focus-visible { outline: 3px solid white; outline-offset: 5px }
+  p { margin: 1.5rem 0 0; font-size: .94rem; line-height: 1.65; color: #e3eafa; text-shadow: 0 1px 5px #08142d }
+  [hidden] { display: none }
+  body:not([data-mode="idle"]) { cursor: none; touch-action: none; user-select: none }
+  @media (max-aspect-ratio: 1/1) {
+    main { background: linear-gradient(#07162ce6, #071936a8 36%, transparent 67%) }
+    .welcome { justify-content: flex-start; padding-top: max(8vh,env(safe-area-inset-top),2rem) }
+    h1 { font-size: clamp(3.5rem,17vw,8rem) }
+    .eyebrow { font-size: .69rem }
+    button { padding: .85rem 1rem; font-size: .9rem }
+  }
+  @media (max-height: 470px) {
+    .welcome { padding-block: 1.25rem }
+    h1 { font-size: 3.7rem }
+    p { margin-top: .8rem }
+  }
+</style>
+</head>
+<body data-mode="idle">
+<div id="stage" aria-hidden="true"></div>
+<main>
+  <div class="welcome">
+    <div class="eyebrow">
+      <svg aria-hidden="true" width="30" height="34" viewBox="-16 -17 32 34" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linecap="round">
+        <path id="branch" d="M0 0V-16 M-4 -12L0 -8L4 -12"/>
+        <use href="#branch" transform="rotate(60)"/><use href="#branch" transform="rotate(120)"/>
+        <use href="#branch" transform="rotate(180)"/><use href="#branch" transform="rotate(240)"/>
+        <use href="#branch" transform="rotate(300)"/>
+      </svg>
+      Christmas screensaver
+    </div>
+    <h1>Snowfall</h1>
+    <div class="controls">
+      <button type="button" id="start">
+        <svg width="15" height="16" viewBox="0 0 15 16" aria-hidden="true"><path fill="currentColor" d="M1 1Q1 0 2 1L14 7.3Q15 8 14 8.7L2 15Q1 16 1 15Z"/></svg>
+        Start with GPU
+      </button>
+      <button type="button" id="lite">Light mode</button>
+    </div>
+    <p id="hint">Light mode runs at 12 fps without WebGL.<br>Move the mouse, tap or press any key to exit.</p>
+    <noscript>Enable JavaScript to play the screensaver.</noscript>
+  </div>
+</main>
+<script src="fallback.js"></script>
+<script src="sky.js"></script>
+<script src="festivities.js"></script>
+<script>
+(() => {
+  'use strict';
+  const stage = document.getElementById('stage');
+  const welcome = document.querySelector('main');
+  const hint = document.getElementById('hint');
+  const originalHint = hint.innerHTML;
+  let active = null;
+
+  // Bound the backing store on Retina and multi-monitor desktops.
+  function size(lite) {
+    const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
+    const scale = Math.min(devicePixelRatio || 1, Math.sqrt((lite ? 1048576 : 3840*2160) / (w*h)),
+                           (lite ? 1728 : 4096) / Math.max(w, h));
+    return [Math.max(1, Math.floor(w*scale+1e-7)), Math.max(1, Math.floor(h*scale+1e-7))];
+  }
+
+  function newSky() {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'sky';
+    stage.replaceChildren(canvas);
+    return canvas;
+  }
+
+  function preview() {
+    const sky = createLightSky(newSky());
+    sky.draw(0, ...size(true));
+    sky.dispose(); // Retain one still frame until the user presses Start.
+  }
+
+  function release(s) {
+    if (s.canvas) s.canvas.removeEventListener('webglcontextlost', s.lost);
+    if (s.sky) {
+      try { s.sky.dispose(); } catch (_) { /* Context may already be gone. */ }
+      // Relinquish the 4K drawing buffer now, even on rapid restarts.
+      if (!s.lite) {
+        const gl = s.canvas.getContext('webgl2');
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      s.sky = null;
+    }
+  }
+
+  function select(s, lite) {
+    release(s);
+    s.lite = lite;
+    s.canvas = newSky(); // A WebGL canvas cannot be reused for a 2D context.
+    if (!lite) s.canvas.addEventListener('webglcontextlost', s.lost);
+    s.sky = lite ? createLightSky(s.canvas) : createWinterSky(s.canvas);
+    document.body.dataset.mode = lite ? 'lite' : 'gpu';
+    if (s.overlay) stage.appendChild(s.overlay);
+    s.next = 0;
+  }
+
+  function fallback(s) {
+    if (s !== active || s.lite) return;
+    s.switched = true;
+    select(s, true);
+  }
+
+  function tick(s, now) {
+    if (active !== s) return;
+    if (document.hidden) return stop();
+    if (!s.lite || now >= s.next) {
+      if (s.lite) {
+        const interval = 1000 / 12;
+        s.next = now + interval - ((now - (s.next || now)) % interval);
+      }
+      const time = Math.max(0, now - s.start) / 1000;
+      try {
+        s.sky.draw(time, ...size(s.lite));
+      } catch (err) {
+        if (s.lite) return stop();
+        fallback(s);
+        s.sky.draw(time, ...size(true));
+      }
+      if (s.ctx) {
+        const [w,h] = size(s.lite);
+        const cw = Math.max(1,innerWidth), ch = Math.max(1,innerHeight);
+        if (s.overlay.width !== w || s.overlay.height !== h) {
+          s.overlay.width = w;
+          s.overlay.height = h;
+        }
+        s.ctx.setTransform(w/cw, 0, 0, h/ch, 0, 0);
+        s.ctx.clearRect(0, 0, cw, ch);
+        s.ctx.save();
+        try {
+          drawFestivities(s.ctx, time, cw, ch);
+        } catch (_) {
+          s.overlay.remove();
+          s.overlay = null;
+        } finally {
+          s.ctx.restore();
+          if (!s.overlay) s.ctx = null;
+        }
+      }
+    }
+    s.raf = requestAnimationFrame(s.frame);
+  }
+
+  const fullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function exit() {
+    const leave = document.exitFullscreen || document.webkitExitFullscreen;
+    if (fullscreen() && leave) {
+      try { Promise.resolve(leave.call(document)).catch(() => {}); } catch (_) {}
+    }
+  }
+
+  function start(event, lite) {
+    if (active || document.hidden) return;
+    const s = active = {
+      button: event.currentTarget, start: performance.now(),
+      origin: event.detail ? [event.screenX,event.screenY] : null,
+      frame: now => tick(s,now), lost: () => fallback(s),
+      entered: !!fullscreen(), requested: false
+    };
+    const root = document.documentElement;
+    const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (enter && !s.entered) {
+      s.requested = true;
+      try {
+        Promise.resolve(enter.call(root)).then(() => {
+          if (!active && fullscreen() === root) exit();
+        }).catch(() => {}); // A denied request still leaves the whole tab available.
+      } catch (_) {}
+    }
+    welcome.hidden = true;
+    if (typeof drawFestivities === 'function') {
+      s.overlay = document.createElement('canvas');
+      s.overlay.id = 'festivities';
+      s.ctx = s.overlay.getContext('2d');
+    }
+    try { select(s,lite); } catch (_) { fallback(s); }
+    tick(s,performance.now());
+  }
+
+  function stop() {
+    const s = active;
+    if (!s) return;
+    active = null;
+    cancelAnimationFrame(s.raf);
+    release(s);
+    if (s.requested && fullscreen() === document.documentElement) exit();
+    document.body.dataset.mode = 'idle';
+    welcome.hidden = false;
+    hint.innerHTML = originalHint;
+    if (s.switched) hint.firstChild.textContent = 'GPU unavailable. Snowfall switched to light mode.';
+    s.button.focus({preventScroll:true});
+    preview();
+  }
+
+  // One set of listeners for the page, irrespective of restart count.
+  document.getElementById('start').addEventListener('click', e => start(e,false));
+  document.getElementById('lite').addEventListener('click', e => start(e,true));
+  window.addEventListener('resize', () => {
+    if (!active && !document.hidden) preview();
+  });
+  window.addEventListener('blur', stop);
+  window.addEventListener('pagehide', stop);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  function changed() {
+    if (!active) return;
+    if (fullscreen()) active.entered = true;
+    else if (active.entered) stop();
+  }
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('webkitfullscreenchange', changed);
+  window.addEventListener('keydown', e => {
+    if (!active) {
+      if (e.repeat && e.key === 'Enter') e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    stop();
+  });
+  function move(e) {
+    if (!active) return;
+    if (!active.origin) active.origin = [e.screenX-(e.movementX||0),e.screenY-(e.movementY||0)];
+    if (Math.hypot(e.screenX-active.origin[0],e.screenY-active.origin[1]) > 5) stop();
+  }
+  window.addEventListener('pointermove', move);
+  window.addEventListener('mousemove', move);
+  function dismiss(e) {
+    if (!active) return;
+    e.preventDefault();
+    e.stopPropagation();
+    stop();
+  }
+  window.addEventListener('pointerdown', dismiss, true);
+  window.addEventListener('touchstart', dismiss, {capture:true, passive:false});
+  window.addEventListener('click', dismiss, true);
+  preview();
+})();
+</script>
+</body>
+</html>

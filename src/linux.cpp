@@ -217,20 +217,23 @@ void removed(void*,wl_registry*,uint32_t id) {
 void command(const std::string& c) {
     if(c=="quit") {stopping=1;return;}
     if(c=="pause"||c=="resume") {paused=c=="pause";return;}
-    if(c=="clear"||c=="santa") {
+    if(c=="clear"||c=="santa"||c=="party") {
         for(auto& s:screens) if(s->storm) {
-            if(c=="clear") s->storm->clear();else s->storm->sendSleigh();
+            if(c=="clear") s->storm->clear();
+            else if(c=="party") s->storm->paradeNow();
+            else s->storm->sendSleigh();
         }
         if(c=="clear") return;
-        prefs.sleigh=true;
-    } else if(c=="flurries") prefs.intensity=0;
-    else if(c=="steady") prefs.intensity=1;
-    else if(c=="heavy") prefs.intensity=2;
+        if(c=="party") prefs.characters=true;
+        else prefs.sleigh=true;
+    } else if(c=="tricks") prefs.tricks=!prefs.tricks;
+    else if(c=="characters") prefs.characters=!prefs.characters;
+    else if(c=="potato") prefs.potato=!prefs.potato;
     else if(c=="garland") prefs.greenery=!prefs.greenery;
-    else if(c=="lights") {prefs.greenery=true;prefs.lightShow=!prefs.lightShow;}
+    else if(c=="lights") prefs.setLights(prefs.lights==1?0:1);
     else if(c=="sleigh") prefs.sleigh=!prefs.sleigh;
     else if(c=="ledges") prefs.ledges=!prefs.ledges;
-    else return;
+    else if(!prefs.select(c)) return;
     for(auto& s:screens) s->dirty=true;
     if(!settings.empty()) {
         std::filesystem::create_directories(std::filesystem::path(settings).parent_path());
@@ -257,7 +260,7 @@ int run(int control) {
             bool refresh=!paused && !hyprSocket.empty() && now>=scanAt;
             if(refresh) {scan();scanAt=now+350ms;}
             for(auto& s:screens) s->draw(duration<double>(now-last).count(),refresh);
-            last=now;next=now+(paused?250ms:33ms);
+            last=now;next=now+(paused?250ms:milliseconds(prefs.frameMs()));
         }
         pollfd fds[]={{wl_display_get_fd(display),POLLIN,0},{control,POLLIN,0}};
         if(wl_display_flush(display)<0) {

@@ -15,7 +15,8 @@ namespace {
 constexpr wchar_t overlayClass[]=L"Snowfall.Surface", ownerClass[]=L"Snowfall.Control";
 constexpr wchar_t key[]=L"Software\\Snowfall";
 constexpr UINT trayEvent=WM_APP+10;
-enum Command { Pause=1, Clear, Light, Normal, Heavy, Roofs, Garland, LightShow, Sleigh, Fly, Quit };
+enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tricks, Fly,
+              Characters, Parade, Potato, Quit, WeatherBase=100, LightsBase=200 };
 HINSTANCE instance;
 HWND owner;
 NOTIFYICONDATAW tray{};
@@ -129,19 +130,23 @@ void tick(){
     }
 }
 void command(UINT id){
-    switch(id){
+    if(id>=WeatherBase && id<WeatherBase+weatherCount) prefs.intensity=int(id-WeatherBase);
+    else if(id>=LightsBase && id<LightsBase+lightCount) prefs.setLights(int(id-LightsBase));
+    else switch(id){
         case Quit: DestroyWindow(owner);return;
         case Pause:
             paused=!paused;
             if(paused) for(auto& d:displays) d->hide();
             lastScan={};lastFrame=Clock::now();
-            SetTimer(owner,1,paused?500:33,nullptr);
+            SetTimer(owner,1,paused?500:prefs.frameMs(),nullptr);
             break;
         case Clear: for(auto& d:displays)d->storm->clear();break;
-        case Light: case Normal: case Heavy: prefs.intensity=int(id-Light);break;
         case Roofs: prefs.ledges=!prefs.ledges; lastScan={};break;
         case Garland: prefs.greenery=!prefs.greenery;break;
-        case LightShow: prefs.lightShow=!prefs.lightShow;break;
+        case Tricks:prefs.tricks=!prefs.tricks;break;
+        case Characters:prefs.characters=!prefs.characters;break;
+        case Parade:prefs.characters=true;for(auto& d:displays)d->storm->paradeNow();break;
+        case Potato:prefs.potato=!prefs.potato;SetTimer(owner,1,paused?500:prefs.frameMs(),nullptr);break;
         case Sleigh: prefs.sleigh=!prefs.sleigh;break;
         case Fly: prefs.sleigh=true; for(auto& d:displays)d->storm->sendSleigh();break;
         default:return;
@@ -156,14 +161,27 @@ void menu(){
     };
     auto sep=[&](){AppendMenuW(m,MF_SEPARATOR,0,nullptr);};
     add(Pause,paused?L"Resume snowfall":L"Pause and hide");add(Clear,L"Clear snow");
-    sep(); add(Light,L"Flurries");add(Normal,L"Steady snow");add(Heavy,L"Heavy snow");
-    CheckMenuRadioItem(m,Light,Heavy,Light+prefs.intensity,MF_BYCOMMAND);
-    sep();add(Roofs,L"Snow on window tops",prefs.ledges);
-    add(Garland,L"Evergreens and lights",prefs.greenery);
-    add(LightShow,L"Christmas light show",prefs.lightShow);
-    if(!prefs.greenery) EnableMenuItem(m,LightShow,MF_BYCOMMAND|MF_GRAYED);
-    add(Sleigh,L"Occasional sleigh",prefs.sleigh);
-    add(Fly,L"Send Santa now");sep();add(Quit,L"Quit Snowfall");
+    auto choices=[&](LPCWSTR title,UINT base,const Mode* modes,int count,int selected) {
+        HMENU sub=CreatePopupMenu();
+        for(int i=0;i<count;++i) {
+            const char* a=modes[i].label;
+            std::wstring label(a,a+std::strlen(a));
+            AppendMenuW(sub,MF_STRING,base+i,label.c_str());
+        }
+        CheckMenuRadioItem(sub,base,base+count-1,base+selected,MF_BYCOMMAND);
+        AppendMenuW(m,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),title);
+    };
+    sep();choices(L"Snow style",WeatherBase,weatherModes,weatherCount,prefs.intensity);
+    add(Roofs,L"Snow on window tops",prefs.ledges);
+    sep();add(Garland,L"Evergreens and lights",prefs.greenery);
+    choices(L"Light mode",LightsBase,lightModes,lightCount,prefs.lights);
+    sep();add(Sleigh,L"Occasional sleigh",prefs.sleigh);
+    add(Tricks,L"Santa tricks",prefs.tricks);
+    add(Fly,L"Send Santa now");
+    sep();add(Characters,L"Winter characters",prefs.characters);
+    add(Parade,L"Dance party now");
+    sep();add(Potato,L"Potato mode",prefs.potato);
+    sep();add(Quit,L"Quit Snowfall");
     POINT p{};GetCursorPos(&p);SetForegroundWindow(owner);
     UINT id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,owner,nullptr);
     PostMessageW(owner,WM_NULL,0,0); DestroyMenu(m);command(id);
@@ -217,7 +235,7 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,PWSTR,int){
     tray.cbSize=sizeof tray;tray.hWnd=owner;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     tray.hIcon=LoadIconW(app,MAKEINTRESOURCEW(101));tray.uCallbackMessage=trayEvent;
     wcscpy_s(tray.szTip,L"Snowfall  |  Click for controls");
-    if(!Shell_NotifyIconW(NIM_ADD,&tray)||!SetTimer(owner,1,33,nullptr)){
+    if(!Shell_NotifyIconW(NIM_ADD,&tray)||!SetTimer(owner,1,prefs.frameMs(),nullptr)){
         DestroyWindow(owner);MessageBoxW(nullptr,L"Could not start the taskbar controls.",L"Snowfall",MB_ICONERROR);return 7;
     }
     tick();
