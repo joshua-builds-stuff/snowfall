@@ -1,0 +1,35 @@
+{
+  "pages": {
+    "aurora": {
+      "captured": "2026-12-15",
+      "commit": "cb1cac5",
+      "spec_hash": "b4c457a1c9665cfc",
+      "ui_hash": "124aa0b9feaea499"
+    },
+    "blizzard": {
+      "captured": "2026-12-15",
+      "commit": "cb1cac5",
+      "spec_hash": "98fc59d4a826a67c",
+      "ui_hash": "04beceffc848af78"
+    },
+    "cabin": {
+      "captured": "2026-12-15",
+      "commit": "cb1cac5",
+      "spec_hash": "b4c457a1c9665cfc",
+      "ui_hash": "124aa0b9feaea499"
+    },
+    "party": {
+      "captured": "2026-12-15",
+      "commit": "cb1cac5",
+      "spec_hash": "e733f3b4603d3f59",
+      "ui_hash": "04beceffc848af78"
+    },
+    "welcome": {
+      "captured": "2026-12-15",
+      "commit": "cb1cac5",
+      "spec_hash": "b4c457a1c9665cfc",
+      "ui_hash": "124aa0b9feaea499"
+    }
+  },
+  "schema": 1
+}

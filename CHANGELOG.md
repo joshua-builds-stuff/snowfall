@@ -1,15 +1,30 @@
 # Changelog
 
-**TL;DR** [v0.1.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v0.1.0) includes a ready-to-run Omarchy package. Windows and macOS builds use the source tree.
+**TL;DR** [Snowfall 1.1.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0) adds downloadable Windows and Mac builds, new desktop scenes and a separate offline screensaver.
 
 <!-- wtfm:revision -->
-> Documents **v0.1.0** (`a52d916`) · Doc revision **1** · Updated 2026-12-15
-> Latest change: Collected the changes in the first Linux release.
+> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
+> Latest change: Recorded the 1.1.0 desktop and screensaver release.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
 
-- Added desktop mockups, setup instructions, controls and platform verification notes.
+_No notable changes._
+
+## [1.1.0] - 2026-12-15
+
+### Added
+
+- Eleven light modes and seven snow styles, including Grand tour and Blizzard.
+- Random sleigh stunts, gift showers, a dancing snowman, penguins and a raccoon.
+- A fullscreen WebGL2 screensaver with a 2D fallback and input to exit.
+- Native downloads for Windows 11 x64 and Apple silicon macOS, alongside the dual-architecture Omarchy archive.
+
+### Changed
+
+- Cached the evergreen borders and reduced per-frame work. Potato mode limits flake count and update rate.
+- Kept existing preferences readable and added separate controls for stunts and characters.
+- Added desktop mockups ([#2](https://github.com/joshua-builds-stuff/snowfall/pull/2)) and screenshots of the new effects.
 
 ## [0.1.0] - 2026-12-15
 

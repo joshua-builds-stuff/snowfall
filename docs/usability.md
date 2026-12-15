@@ -1,22 +1,18 @@
 # Using Snowfall
 
-**TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. Pause to hide all effects without losing the drifts.
+**TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. To fill the screen with a winter landscape, open the separate screensaver.
 
 <!-- wtfm:revision -->
-> Documents **v0.1.0** (`a52d916`) · Doc revision **1** · Updated 2026-12-15
-> Latest change: Added step-by-step controls and display checks.
+> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
+> Latest change: Added snow and light presets, winter characters and screensaver controls.
 <!-- /wtfm:revision -->
 
 ## Start and stop
 
-Use a regular desktop session. You can run the app without an account or administrator privileges. The overlay takes no keyboard focus. If moving lights distract you, turn off **Evergreens and lights**.
-
-1. Follow the [platform setup](../README.md). Snowfall opens directly on the desktop.
-2. Look for falling flakes over ordinary windows. Keep typing or dragging as usual.
-3. Open the controls. On Windows, check the hidden icons arrow if the snowflake is missing. On macOS, use the menu bar.
-4. Choose **Quit Snowfall** or run `./snowfall quit` to stop. Closing the Linux terminal does not stop the background process.
-
-On Linux, the menu uses Walker when available. The terminal fallback lists the commands. Type the first word of a line and press Enter. Run `./snowfall help` to list commands or `./snowfall status` to check the background process.
+1. Follow the [download instructions](../README.md#download-and-start) in a regular desktop session. No Snowfall account or administrator access is needed.
+2. Look for falling flakes over your windows. Keep typing or dragging as usual.
+3. Open the snowflake menu. On Windows, check the hidden icons arrow. On macOS, use the menu bar. On Linux, Walker shows the choices. If the terminal lists them instead, type the first word of a line and press Enter.
+4. Choose **Quit Snowfall** or run `./snowfall quit`. Closing the Linux terminal leaves the app running.
 
 ```mermaid
 flowchart LR
@@ -29,41 +25,80 @@ flowchart LR
     C -->|Quit| E
 ```
 
-Clear resets the banks while flakes keep falling. Pause stops the animation and retains the banks.
+**Pause and hide** freezes the drifts. **Resume snowfall** brings them back. **Clear snow** removes the banks while flakes keep falling. The corresponding Linux commands are `./snowfall pause`, `./snowfall resume` and `./snowfall clear`.
 
-## Change the snowfall
+## Choose a snow style
 
-Choose **Flurries**, **Steady snow** or **Heavy snow**. The Linux commands are `./snowfall flurries`, `./snowfall steady` and `./snowfall heavy`. Higher density also makes drifts grow faster.
+Open **Snow style**. On Linux, run `./snowfall` followed by a command from the table.
 
-Use **Snow on window tops** or `./snowfall ledges` to toggle narrow ridges on exposed windows. Move a window slowly to see its ridge follow. A minimized or fully covered window can lose its ridge.
+| Style | Command | Effect |
+| --- | --- | --- |
+| Flurries | `flurries` | A few drifting flakes |
+| Steady snow | `steady` | The default gentle snowfall |
+| Heavy snow | `heavy` | Denser flakes and faster accumulation |
+| Blizzard | `blizzard` | Bands of wind and diagonal streaks |
+| Powder puff | `powder` | Big soft flakes that float down slowly |
+| Diamond dust | `diamond` | Tiny glints and ice crystals |
+| Snow globe | `globe` | Swirls that lift flakes back into the air |
 
-The bottom bank stays below 2% of the usable display height. A visible taskbar or Dock usually sets its lower edge. An auto-hidden bar can appear over the snow.
+Use **Snow on window tops** or `./snowfall ledges` for narrow ridges on exposed windows. A minimized or fully covered window can lose its ridge. The bottom bank stays below 2% of the usable height. A visible taskbar or Dock usually sets the lower edge. An auto-hidden bar can appear over the snow.
 
-## Change the lights and sleigh
+## Choose the lights
 
-1. Use **Evergreens and lights** or `./snowfall garland` to toggle the top and both side strands.
-2. With the garland on, enable **Christmas light show**. Watch a 24-second cycle of chasing colors, red and green pairs, icy waves and gold sparks.
-3. Turn off **Christmas light show** for a gentler twinkle. On Linux, `./snowfall lights` switches modes and turns the garland on.
-4. Use **Occasional sleigh** or `./snowfall sleigh` to toggle automatic visits. **Send Santa now** or `./snowfall santa` starts a pass and enables future visits.
+Use **Evergreens and lights** or `./snowfall garland` to toggle the top and both sides. A selection in **Light mode** turns the garland back on. On Linux, use the command after `./snowfall`.
+
+| Mode | Command | What to watch for |
+| --- | --- | --- |
+| Classic show | `classic` | Four patterns in 24 seconds |
+| Gentle twinkle | `twinkle` | Soft halos on pastel bulbs |
+| Warm white | `warm` | Steady light without flashing |
+| Candy cane | `candy` | Red and white stripes |
+| Aurora | `aurora` | Waves of cool color |
+| Snow cascade | `cascade` | Light spills down the sides |
+| Rainbow chase | `rainbow` | Moving bands of color |
+| Fireplace | `fireplace` | Glowing embers |
+| Star sparkle | `stars` | White glints across a gold strand |
+| Christmas bells | `bells` | Red and gold pulses |
+| Grand tour | `tour` | Nine presets with soft transitions over 72 seconds |
+
+The older `./snowfall lights` command still switches between gentle twinkle and the classic show.
+
+## Invite the cast
+
+1. Choose **Send Santa now** or run `./snowfall santa`. This also enables **Occasional sleigh**. Each pass lasts 18 seconds. The next starts after a random wait of 40 to 105 seconds.
+2. Leave **Santa tricks** on for barrel rolls, fiery trails, presents and loops. Switch it off for straight flights. Use `./snowfall tricks` to toggle tricks or `./snowfall sleigh` to toggle visits.
+3. Choose **Dance party now** or run `./snowfall party` to call the snowman and penguins or a gift-stealing raccoon. This turns on **Winter characters**. A visit lasts 12 seconds. The next follows a pause of 24 to 66 seconds.
+4. Toggle **Winter characters** or run `./snowfall characters` to hide the cast. Santa has his own switch.
+
+## Run the screensaver
+
+![Screensaver start page with Start with GPU and Light mode buttons](../docs/images/welcome.webp)
+
+1. Extract the screensaver ZIP. Keep the three scripts beside `index.html`.
+2. Open `index.html` on the display you want to use. Choose **Start with GPU** for WebGL2 or **Light mode** for a 12 fps scene without WebGL.
+3. Move the mouse, press a key, click or tap to return to the start page. Close the tab to finish.
+
+![Light mode with a moonlit cabin, a Christmas tree and snowy hills](../docs/images/cabin.webp)
+
+If WebGL2 fails or the graphics context disappears, the screensaver switches to Light mode. If the browser declines fullscreen, the scene fills the tab. The page runs offline and starts manually. It does not manage your computer's lock screen.
 
 ## Check the displays
 
-On Linux, use Hyprland for window ridges and automatic fullscreen hiding. Other compatible Wayland desktops show the overlay and bottom drifts. Use pause for fullscreen there. Use this checklist to test your setup.
-
-- Try different scale factors and a monitor above or left of the primary display.
-- Click, type, scroll and drag across two overlapping windows. Check the exposed top edges after a minute.
+- Test a monitor above or left of the primary display and try different scale factors.
+- Click, type, scroll and drag across overlapping windows. Check the exposed top edges after a minute.
 - Put an app into fullscreen on one display. Check that snow continues on the other. Leave fullscreen and maximize a regular window.
-- Disconnect and reconnect a monitor. Check the overlays again after sleep. Display changes can reset the snow.
-- Quit and reopen Snowfall. Check that the last density and effect choices return.
+- Disconnect and reconnect a monitor. Check again after sleep. Display changes can reset the snow.
+- Quit and reopen the app. Check that the last snow style, lights and effect choices return.
 
 ## If something looks wrong
 
 | Symptom | What to check |
 | --- | --- |
-| A ridge trails a moving window | Window positions update periodically. Stop dragging and allow the next update. |
-| Snow stays over fullscreen video | Borderless or custom windows can confuse detection. Pause the effect manually. |
-| Linux shows only bottom drifts | Check that you launched inside Hyprland. Other layer-shell desktops lack the window data Snowfall uses. |
-| The Linux launcher reports a missing executable | Extract the whole release archive and keep both binaries beside the launcher. |
-| Snowfall reports that it is running but nothing appears | Leave fullscreen and resume snowfall. On Linux, run `./snowfall resume` and check `$XDG_RUNTIME_DIR/snowfall.log` for display errors. |
+| The overlay slows down the desktop | Turn on **Potato mode** or run `./snowfall potato`. It cuts the flake count, reduces bulb glow and targets 12 fps. |
+| A ridge trails a moving window | Stop dragging and allow the next window scan. |
+| Snow stays over fullscreen video | Borderless or custom windows can confuse detection. Pause manually. |
+| Linux shows only bottom drifts | Run inside Hyprland. Other layer-shell desktops lack the window data used for ridges and fullscreen detection. |
+| A Linux executable is missing | Extract the whole archive. Keep both binaries beside the launcher. |
+| Nothing appears | Leave fullscreen and resume. On Linux, try `./snowfall status` and check `$XDG_RUNTIME_DIR/snowfall.log`. |
 
-For help, [open an issue](https://github.com/joshua-builds-stuff/snowfall/issues). Include the OS, desktop, display layout and steps to reproduce. Remove private details from logs and images first.
+For help, [open an issue](https://github.com/joshua-builds-stuff/snowfall/issues). Include your OS, desktop, display layout and steps to reproduce. Remove private details first.
