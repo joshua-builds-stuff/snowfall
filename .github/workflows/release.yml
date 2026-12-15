@@ -1,0 +1,264 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+      - rune-gpu
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional existing tag name to publish/update a GitHub Release (leave empty for CI build only)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  windows:
+    name: Windows 11 x64 (C++ Overlay)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and self-test Snowfall.exe
+        shell: cmd
+        run: build-windows.cmd
+
+      - name: Run Windows control tests
+        shell: cmd
+        run: test-windows.cmd
+
+      - name: Upload Snowfall.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/Snowfall.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS 14+ ARM64 (C++ Overlay)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and self-test Snowfall.app
+        run: ./build-mac.sh
+
+      - name: Run macOS UI harness
+        run: ./test-mac.sh
+
+      - name: Package Snowfall-macOS-arm64.zip
+        run: |
+          mkdir -p release
+          ditto -c -k --sequesterRsrc --keepParent dist/Snowfall.app release/Snowfall-macOS-arm64.zip
+
+      - name: Upload Snowfall-macOS-arm64.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: release/Snowfall-macOS-arm64.zip
+          if-no-files-found: error
+
+  linux-cpp:
+    name: Linux C++ Overlay (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Wayland and C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libwayland-dev \
+            libwayland-bin \
+            wayland-protocols \
+            nlohmann-json3-dev
+
+      - name: Check launcher syntax
+        run: sh -n linux/snowfall
+
+      - name: Build and test C++ Linux overlay
+        run: ./build-linux.sh
+
+      - name: Strict compiler warning check
+        run: |
+          read -ra wayland_cflags <<< "$(pkg-config --cflags wayland-client)"
+          c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -fsyntax-only \
+            -Ibuild/linux -I/usr/include/nlohmann src/linux.cpp "${wayland_cflags[@]}"
+
+      - name: Upload Linux C++ binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-cpp-${{ matrix.arch }}
+          path: dist/Snowfall-Omarchy/snowfall-${{ matrix.arch }}
+          if-no-files-found: error
+
+  linux-rune:
+    name: Linux Rune GPU (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libxkbcommon-dev
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: snowfall-rune
+
+      - name: Check launcher syntax
+        run: sh -n snowfall-rune/linux/snowfall
+
+      - name: Clippy check
+        working-directory: snowfall-rune
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build and test Rune GPU overlay
+        run: ./snowfall-rune/build.sh
+
+      - name: Upload Linux Rune binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-rune-${{ matrix.arch }}
+          path: dist/Snowfall-Rune/snowfall-rune-${{ matrix.arch }}
+          if-no-files-found: error
+
+  screensaver:
+    name: Browser Screensaver
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JavaScript syntax
+        run: |
+          node --check saver/sky.js
+          node --check saver/festivities.js
+          node --check saver/fallback.js
+          node -e '
+            const fs = require("fs"), vm = require("vm");
+            const html = fs.readFileSync("saver/index.html", "utf8");
+            const m = html.match(/<script>([\s\S]*?)<\/script>/);
+            if (!m) process.exit(1);
+            new vm.Script(m[1]);
+          '
+
+      - name: Package Snowfall-Screensaver.zip
+        run: |
+          mkdir -p release
+          (cd saver && zip -9 ../release/Snowfall-Screensaver.zip index.html sky.js festivities.js fallback.js)
+
+      - name: Upload Snowfall-Screensaver.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: screensaver
+          path: release/Snowfall-Screensaver.zip
+          if-no-files-found: error
+
+  package-and-release:
+    name: Package & Publish Release
+    needs: [windows, macos, linux-cpp, linux-rune, screensaver]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Assemble release archives and SHA256SUMS
+        run: |
+          mkdir -p release stage/Snowfall-Omarchy stage/Snowfall-Rune
+
+          cp artifacts/windows-x64/Snowfall.exe release/Snowfall.exe
+          cp artifacts/macos-arm64/Snowfall-macOS-arm64.zip release/Snowfall-macOS-arm64.zip
+          cp artifacts/screensaver/Snowfall-Screensaver.zip release/Snowfall-Screensaver.zip
+
+          # C++ Omarchy Linux bundle (x86_64 + aarch64)
+          install -m 0755 linux/snowfall stage/Snowfall-Omarchy/snowfall
+          install -m 0644 linux/README.txt stage/Snowfall-Omarchy/README.txt
+          install -m 0755 artifacts/linux-cpp-x86_64/snowfall-x86_64 stage/Snowfall-Omarchy/snowfall-x86_64
+          install -m 0755 artifacts/linux-cpp-aarch64/snowfall-aarch64 stage/Snowfall-Omarchy/snowfall-aarch64
+          tar -C stage -czf release/Snowfall-Omarchy.tar.gz Snowfall-Omarchy
+
+          # Rust/wgpu Rune GPU Linux bundle (x86_64 + aarch64)
+          install -m 0755 snowfall-rune/linux/snowfall stage/Snowfall-Rune/snowfall
+          install -m 0644 snowfall-rune/linux/README.txt stage/Snowfall-Rune/README.txt
+          install -m 0755 artifacts/linux-rune-x86_64/snowfall-rune-x86_64 stage/Snowfall-Rune/snowfall-rune-x86_64
+          install -m 0755 artifacts/linux-rune-aarch64/snowfall-rune-aarch64 stage/Snowfall-Rune/snowfall-rune-aarch64
+          tar -C stage -czf release/Snowfall-Rune.tar.gz Snowfall-Rune
+
+          (
+            cd release
+            sha256sum \
+              Snowfall.exe \
+              Snowfall-macOS-arm64.zip \
+              Snowfall-Omarchy.tar.gz \
+              Snowfall-Rune.tar.gz \
+              Snowfall-Screensaver.zip > SHA256SUMS
+            sha256sum -c SHA256SUMS
+            ls -lh
+          )
+
+      - name: Upload combined release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release/* --clobber
+          else
+            gh release create "$RELEASE_TAG" release/* \
+              --title "Snowfall $RELEASE_TAG" \
+              --generate-notes
+          fi
