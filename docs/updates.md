@@ -1,6 +1,6 @@
 # Automatic native updates
 
-**v1.2.0 and earlier require one manual upgrade.** The updater is in development. No published download has been changed. Until a release includes the verification key and a signed manifest, continue to install updates manually.
+**v1.2.0 and earlier require one manual upgrade.** The planned v1.3.0 release includes the public verification key. Until it ships with a signed manifest, continue to install updates manually.
 
 ## Start using automatic updates
 
@@ -43,7 +43,7 @@ The current trust policy accepts ad hoc Mac bundles only after strict signature 
 
 ## Release setup for maintainers
 
-1. Use Go 1.26.x. On a trusted offline system, inside `updater/`, run `go run ./cmd/sign keygen /private/path/outside-the-repository` with a **new** private file path. It writes the Base64 seed to that file and prints only the public key. Protect the seed and its backup. Put the public line with a final LF in `updater/public-key.txt` in place of `UNCONFIGURED`. Commit only the public key before building the bootstrap release. Without a configured key the helper returns before network access.
+1. Use Go 1.26.x and keep the existing `updater/public-key.txt` for every Snowfall release. Generating a new key would break automatic updates for existing clients. Only for a new, independent distribution, run `go run ./cmd/sign keygen /private/path/outside-the-repository` inside `updater/` on a trusted offline system. Back up the Base64 seed securely and commit only the public key with a final LF.
 2. Configure a protected GitHub environment named `snowfall-release`. Restrict deployment to trusted version tags, protect tag creation and require review of the tagged code and workflow before exposing the signing secret. Store the seed as environment secret `SNOWFALL_SIGNING_SEED`. Keep it out of repository files, logs and build jobs. A key change requires a new manual bootstrap for users pinned to the previous key.
 3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, Mac short version, both Windows version fields and file version string, Rune Cargo manifest and lockfile. Increment the Mac bundle build number. Review all changes before tagging. Never move a published tag or overwrite an existing release.
 4. Normal CI tests the clients, validates all four native packages with a disposable signing key and exercises Linux transitions. The protected publish job checks the exact tag and seed, writes the manifest and creates a release with the existing downloads, checksums and manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.

@@ -54,7 +54,7 @@ Keep the extracted folder together. Use `./snowfall menu` for Walker or the term
 
 With Rune, try `./snowfall screensaver --seconds 10` for a short preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
 
-## Automatic updates in development
+## Automatic updates planned for v1.3.0
 
 **v1.2.0 needs a one-time manual upgrade** when the first update-enabled release ships. Configured clients will check for signed releases and install the matching version when you quit. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `on` or `off` with either edition. The offline browser screensaver stays separate.
 

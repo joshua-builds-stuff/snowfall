@@ -9,7 +9,11 @@
 
 ## [Unreleased]
 
-_No notable changes._
+### Planned for v1.3.0
+
+- Windows, Apple silicon Macs and both Linux editions check for signed updates at startup and daily. Updates install when you quit and preserve your settings. The offline browser screensaver stays separate.
+- Turn automatic updates off in the Windows or Mac snowflake menu, or use `./snowfall updates off` on Linux.
+- **One manual upgrade is required** for v1.2.0 and earlier. Once v1.3.0 ships, download the matching package and follow the [update guide](docs/updates.md).
 
 ## [1.2.0] - 2026-12-16
 
