@@ -274,7 +274,11 @@ jobs:
           cargo build --manifest-path snowfall-rune/Cargo.toml --locked --release
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item snowfall-rune/target/release/snowfall-rune.exe release/Snowfall-Rune-Windows-x64.exe
-          $ed = (& release/Snowfall-Rune-Windows-x64.exe --edition).Trim()
+          $outFile = Join-Path $env:RUNNER_TEMP 'snowfall-rune-edition.txt'
+          $p = Start-Process -FilePath (Resolve-Path release/Snowfall-Rune-Windows-x64.exe) `
+            -ArgumentList '--edition' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outFile
+          if ($p.ExitCode -ne 0) { throw "snowfall-rune --edition exited with $($p.ExitCode)" }
+          $ed = (Get-Content -Raw $outFile).Trim()
           if ($ed -ne "snowfall-client:rune") { throw "Unexpected edition: $ed" }
 
       - name: Upload Snowfall-Rune-Windows-x64.exe

@@ -1576,11 +1576,13 @@ fn main() {
         .unwrap_or(platform::default_command_when_no_args());
     let code = match cmd {
         "help" | "-h" | "--help" => {
-            println!("{USAGE}");
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stdout(), "{USAGE}");
             0
         }
         "--edition" => {
-            println!("snowfall-client:rune");
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stdout(), "snowfall-client:rune");
             0
         }
         "run" => {
