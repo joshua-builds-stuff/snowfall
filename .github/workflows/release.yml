@@ -264,8 +264,10 @@ jobs:
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          [[ "$GITHUB_REF" == refs/tags/v* ]]
-          [[ "$GITHUB_EVENT_NAME" == push || "$REQUESTED_TAG" == "$RELEASE_TAG" ]]
+          if [[ "$GITHUB_REF" != refs/tags/v* || ( "$GITHUB_EVENT_NAME" != push && "$REQUESTED_TAG" != "$RELEASE_TAG" ) ]]; then
+            echo "Select a version tag matching the requested release." >&2
+            exit 1
+          fi
 
       - uses: actions/download-artifact@v4
         with:
