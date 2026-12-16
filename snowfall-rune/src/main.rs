@@ -1,6 +1,7 @@
 mod gpu;
 mod hypr;
 mod snow;
+mod updates;
 
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -400,12 +401,23 @@ fn spawn_control_thread(
 ) {
     std::thread::spawn(move || {
         let mut buf = [0u8; 128];
+        let mut update_at = Instant::now();
         while !stop.load(Ordering::Relaxed) && !SIGNAL_STOP.load(Ordering::Relaxed) {
             let has_pid_savers = shared
                 .lock()
                 .map(|c| !c.saver_pids.is_empty())
                 .unwrap_or(false);
-            let timeout = if has_pid_savers { 500 } else { -1 };
+            let now = Instant::now();
+            if now >= update_at {
+                updates::check();
+                update_at = now + Duration::from_secs(24 * 60 * 60);
+            }
+            let until_update = (update_at - now).as_millis() as i32;
+            let timeout = if has_pid_savers {
+                until_update.min(500)
+            } else {
+                until_update
+            };
             let mut fds = [
                 libc::pollfd {
                     fd: sock.as_raw_fd(),
@@ -890,6 +902,10 @@ fn run_gui(
                 (None, None)
             };
 
+            // Standalone idle hooks have no daemon control thread.
+            if screensaver && !status_running() {
+                updates::check();
+            }
             if let Some(sock) = control
                 && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
             {
@@ -1176,6 +1192,10 @@ fn main() {
     let code = match cmd {
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
+            0
+        }
+        "--edition" => {
+            println!("snowfall-client:rune");
             0
         }
         "run" => run_daemon(),

@@ -2,6 +2,33 @@
 set -eu
 umask 077
 cd "$(dirname "$0")"
+here=$(pwd -P)
+case "$here" in
+    */.snowfall-update-*)
+        echo 'This is a retired Snowfall folder. Return to the original install path before restarting.' >&2
+        exit 1 ;;
+esac
+if [ "${1:-}" = updates ]; then
+    config=${XDG_CONFIG_HOME:-${HOME:?Set HOME or XDG_CONFIG_HOME}/.config}
+    case "$config" in /*) ;; *) echo 'Use an absolute configuration path.' >&2; exit 1 ;; esac
+    marker=$config/snowfall/updates-disabled
+    case "${2:-status}" in
+        off)
+            mkdir -p "$config/snowfall"
+            if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+                (set -C; : >"$marker")
+            fi ;;
+        on) rm -f "$marker" ;;
+        status) ;;
+        *) echo 'Usage: ./snowfall updates [on|off|status]' >&2; exit 2 ;;
+    esac
+    if [ -e "$marker" ] || [ -L "$marker" ]; then
+        echo 'Automatic updates are off.'
+    else
+        echo 'Automatic updates are on.'
+    fi
+    exit 0
+fi
 case "$(uname -m)" in
     aarch64|arm64) app=./snowfall-rune-aarch64 ;;
     x86_64|amd64) app=./snowfall-rune-x86_64 ;;
@@ -10,7 +37,9 @@ esac
 [ -x "$app" ] || { echo "Missing executable $app. Run snowfall-rune/build.sh or extract the entire archive." >&2; exit 1; }
 action=${1:-start}
 case "$action" in
-    help|-h|--help) exec "$app" help ;;
+    help|-h|--help)
+        echo 'Automatic updates: ./snowfall updates [on|off|status]'
+        exec "$app" help ;;
     run|screensaver|saver) exec "$app" "$@" ;;
     status)
         if "$app" status; then

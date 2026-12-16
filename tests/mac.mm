@@ -4,10 +4,20 @@
 #undef main
 #include <cassert>
 
-@interface Harness : SnowApp
+@interface Harness : SnowApp {
+    NSString *scratch,*suite;
+    NSUserDefaults *isolated;
+    int launches;
+}
 @end
 @implementation Harness
+-(NSString *)updateDirectory {return scratch;}
+-(NSUserDefaults *)preferences {return isolated;}
+-(void)launchUpdater {++launches;} // Record requests without launching a process or contacting GitHub.
 -(void)applicationDidFinishLaunching:(NSNotification *)note {
+    suite=[@"SnowfallTest-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    isolated=[[NSUserDefaults alloc] initWithSuiteName:suite];
+    scratch=[NSTemporaryDirectory() stringByAppendingPathComponent:suite];
     [super applicationDidFinishLaunching:note];
     [self performSelector:@selector(verify) withObject:nil afterDelay:.4];
 }
@@ -35,6 +45,25 @@
         [sub performActionForItemAtIndex:n];
         assert([sub itemAtIndex:n].state==NSControlStateValueOn);
     };
+    NSMenuItem *item=[menu itemWithTag:AutoUpdates];
+    assert(item && item.state==NSControlStateValueOn && launches==1);
+    assert(updateTimer.valid && updateTimer.timeInterval==86400);
+    click(AutoUpdates);
+    assert(item.state==NSControlStateValueOff && !updates::enabled(scratch));
+    [updateTimer fire];
+    assert(launches==1);
+    click(AutoUpdates);
+    assert(item.state==NSControlStateValueOn && launches==2 && updates::enabled(scratch));
+    [updateTimer fire];
+    assert(launches==3);
+    NSString *marker=[scratch stringByAppendingPathComponent:@"updates-disabled"];
+    assert(symlink("missing",marker.fileSystemRepresentation)==0);
+    assert(!updates::enabled(scratch) && !updates::setEnabled(scratch,true));
+    assert(unlink(marker.fileSystemRepresentation)==0);
+    assert([@"keep" writeToFile:marker atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    assert(!updates::enabled(scratch) && !updates::setEnabled(scratch,true));
+    assert(unlink(marker.fileSystemRepresentation)==0);
+    assert(rmdir(scratch.fileSystemRepresentation)==0);
     if(prefs.greenery) click(Garland);
     for(int i=0;i<lightCount;++i) {
         choose(LightsMenu,i);
@@ -52,7 +81,7 @@
     click(Pause);assert(paused);
     click(Parade);
     assert(!paused && prefs.characters);
-    int saved=int([NSUserDefaults.standardUserDefaults integerForKey:@"settings"]);
+    int saved=int([isolated integerForKey:@"settings"]);
     assert(Options::unpack(saved).pack()==prefs.pack());
     click(Pause);assert(paused);
     for(SnowPanel *p in panels)assert(!p.visible);
@@ -66,7 +95,8 @@
     click(Pause);assert(paused);
     click(Fly);assert(!paused && prefs.sleigh);
     for(SnowPanel *p in panels)assert(((SnowView *)p.contentView)->storm->flight()<.1);
-    puts("PASS Mac panel, light show menu, animation, bottom edge, pause, resume, clear and sleigh");
+    [isolated removePersistentDomainForName:suite];
+    puts("PASS Mac automatic update timer and opt-out, panel, light show menu, animation, bottom edge, pause, resume, clear and sleigh");
     fflush(stdout);
     click(Quit);
 }

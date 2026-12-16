@@ -28,6 +28,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
+
+      - name: Test updater inside the local profile
+        working-directory: updater
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:TMP = $env:LOCALAPPDATA
+          go test ./...
 
       - name: Build and self-test Snowfall.exe
         shell: cmd
@@ -49,6 +60,14 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
+
+      - name: Test updater
+        working-directory: updater
+        run: go test ./...
 
       - name: Build and self-test Snowfall.app
         run: ./build-mac.sh
@@ -59,7 +78,7 @@ jobs:
       - name: Package Snowfall-macOS-arm64.zip
         run: |
           mkdir -p release
-          ditto -c -k --sequesterRsrc --keepParent dist/Snowfall.app release/Snowfall-macOS-arm64.zip
+          ditto -c -k --norsrc --keepParent dist/Snowfall.app release/Snowfall-macOS-arm64.zip
 
       - name: Upload Snowfall-macOS-arm64.zip
         uses: actions/upload-artifact@v4
@@ -81,6 +100,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
+
+      - name: Test updater
+        working-directory: updater
+        run: go test ./...
 
       - name: Install Wayland and C++ build dependencies
         run: |
@@ -109,7 +136,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-cpp-${{ matrix.arch }}
-          path: dist/Snowfall-Omarchy/snowfall-${{ matrix.arch }}
+          path: |
+            dist/Snowfall-Omarchy/snowfall-${{ matrix.arch }}
+            dist/Snowfall-Omarchy/snowfall-update-${{ matrix.arch }}
           if-no-files-found: error
 
   linux-rune:
@@ -125,6 +154,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
 
       - name: Install Linux build dependencies
         run: |
@@ -162,7 +195,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-rune-${{ matrix.arch }}
-          path: dist/Snowfall-Rune/snowfall-rune-${{ matrix.arch }}
+          path: |
+            dist/Snowfall-Rune/snowfall-rune-${{ matrix.arch }}
+            dist/Snowfall-Rune/snowfall-update-${{ matrix.arch }}
           if-no-files-found: error
 
   screensaver:
@@ -202,6 +237,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
 
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
@@ -221,6 +260,10 @@ jobs:
           install -m 0644 linux/README.txt stage/Snowfall-Omarchy/README.txt
           install -m 0755 artifacts/linux-cpp-x86_64/snowfall-x86_64 stage/Snowfall-Omarchy/snowfall-x86_64
           install -m 0755 artifacts/linux-cpp-aarch64/snowfall-aarch64 stage/Snowfall-Omarchy/snowfall-aarch64
+          for arch in x86_64 aarch64; do
+            install -m 0755 "artifacts/linux-cpp-$arch/snowfall-update-$arch" "stage/Snowfall-Omarchy/snowfall-update-$arch"
+          done
+          printf "standard %s\n" "$(cat updater/VERSION)" > stage/Snowfall-Omarchy/.snowfall-version
           tar -C stage -czf release/Snowfall-Omarchy.tar.gz Snowfall-Omarchy
 
           # Rust/wgpu Rune GPU Linux bundle (x86_64 + aarch64)
@@ -228,6 +271,10 @@ jobs:
           install -m 0644 snowfall-rune/linux/README.txt stage/Snowfall-Rune/README.txt
           install -m 0755 artifacts/linux-rune-x86_64/snowfall-rune-x86_64 stage/Snowfall-Rune/snowfall-rune-x86_64
           install -m 0755 artifacts/linux-rune-aarch64/snowfall-rune-aarch64 stage/Snowfall-Rune/snowfall-rune-aarch64
+          for arch in x86_64 aarch64; do
+            install -m 0755 "artifacts/linux-rune-$arch/snowfall-update-$arch" "stage/Snowfall-Rune/snowfall-update-$arch"
+          done
+          printf "rune %s\n" "$(cat updater/VERSION)" > stage/Snowfall-Rune/.snowfall-version
           tar -C stage -czf release/Snowfall-Rune.tar.gz Snowfall-Rune
 
           (
@@ -242,6 +289,15 @@ jobs:
             ls -lh
           )
 
+      - name: Check the packaged clients with a throwaway signing key
+        working-directory: updater
+        run: |
+          grep -Fx "version = \"$(cat VERSION)\"" ../snowfall-rune/Cargo.toml
+          go run ./cmd/sign check ../release
+
+      - name: Exercise isolated Linux upgrades and rollback for both editions
+        run: ./tests/update-transitions.sh
+
       - name: Upload combined release bundle artifact
         uses: actions/upload-artifact@v4
         with:
@@ -252,7 +308,8 @@ jobs:
   publish:
     name: Publish tagged build
     needs: package
-    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    environment: snowfall-release
+    if: github.repository == 'joshua-builds-stuff/snowfall' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tag == github.ref_name))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -269,20 +326,32 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
       - uses: actions/download-artifact@v4
         with:
           name: release-bundle
           path: release
 
+      - name: Prepare the signer and verify the combined artifact
+        run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          (cd updater && go build -trimpath -o ../sign ./cmd/sign)
+
+      - name: Sign native updates for this exact tag
+        env:
+          SNOWFALL_SIGNING_SEED: ${{ secrets.SNOWFALL_SIGNING_SEED }}
+        run: ./sign sign release "$RELEASE_TAG"
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd release && sha256sum -c SHA256SUMS)
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release/* --clobber
-          else
-            gh release create "$RELEASE_TAG" release/* --verify-tag \
-              --title "Snowfall $RELEASE_TAG" \
-              --generate-notes
-          fi
+          gh release create "$RELEASE_TAG" release/* --verify-tag \
+            --title "Snowfall $RELEASE_TAG" \
+            --generate-notes

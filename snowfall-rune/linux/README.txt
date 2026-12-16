@@ -25,11 +25,31 @@ $XDG_RUNTIME_DIR/snowfall.log. Preferences are in
 
 The renderer uses wgpu through Rune, with one transparent click-through
 layer surface per display. On Hyprland it reads local window and monitor
-metadata for fullscreen hiding and window-top snow drifts. No screen
-capture or outbound network connection.
+metadata for fullscreen hiding and window-top snow drifts. No screen capture.
 
-To make it Omarchy's idle and menu screensaver, install the binary as
-~/.local/bin/snowfall-rune and put this hook at
+Automatic updates
+
+Keep this entire package in its own writable folder under your home
+directory. Include .snowfall-version and the matching snowfall-update
+executables. Keep personal files outside the package folder.
+
+    ./snowfall updates status   Show the shared Linux update preference
+    ./snowfall updates off      Disable updates for both Linux editions
+    ./snowfall updates on       Enable updates again
+
+In a build configured with the public verification key, the desktop overlay
+checks GitHub for a signed release on startup and daily. The helper checks
+the signature and package before installing the same edition on quit.
+If your terminal stayed in the folder during the update, use cd with
+the original full install path before restarting. The old folder is
+kept as a backup. If offline, keep using your current copy.
+The update preference lives in the same config folder as settings.
+The standalone screensaver also checks at startup.
+
+To use Omarchy's idle and menu screensaver, symlink
+~/.local/bin/snowfall-rune to the matching snowfall-rune-aarch64 or
+snowfall-rune-x86_64 in the package so the link follows updates.
+Put this hook at
 ~/.local/share/omarchy-override/bin/omarchy-launch-screensaver
 (Omarchy places the override directory ahead of /usr/share/omarchy/bin):
 

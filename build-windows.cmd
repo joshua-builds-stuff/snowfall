@@ -13,8 +13,15 @@ cl %FLAGS% /Fobuild\engine.obj /Febuild\engine.exe tests\engine.cpp || exit /b 1
 build\engine.exe || exit /b 1
 cl %FLAGS% /Fobuild\icon.obj /Febuild\icon.exe tests\icon.cpp || exit /b 1
 build\icon.exe || exit /b 1
+pushd updater || exit /b 1
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o ..\build\snowfall-update.exe ./cmd/update
+if errorlevel 1 (
+    popd
+    exit /b 1
+)
+popd
 rc /nologo /fobuild\windows.res src\windows.rc || exit /b 1
-cl %FLAGS% /Fobuild\windows.obj /Fedist\Snowfall.exe src\windows.cpp build\windows.res user32.lib dwmapi.lib gdi32.lib shell32.lib advapi32.lib /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT || exit /b 1
+cl %FLAGS% /Fobuild\windows.obj /Fedist\Snowfall.exe src\windows.cpp build\windows.res user32.lib dwmapi.lib gdi32.lib shell32.lib advapi32.lib ole32.lib uuid.lib /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT || exit /b 1
 start "" /wait dist\Snowfall.exe --self-test
 if errorlevel 1 exit /b 1
 echo PASS Windows layered window smoke test

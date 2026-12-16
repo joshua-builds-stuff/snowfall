@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #include "icon.hpp"
+#include "mac_updates.hpp"
 #include <memory>
 #include <chrono>
 
@@ -125,11 +126,11 @@ static snow::Rect desktopRect(NSRect r){
 @end
 
 enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tricks, Fly,
-              Characters, Parade, Potato, Quit, WeatherBase=100, LightsBase=200 };
+              Characters, Parade, Potato, AutoUpdates, Quit, WeatherBase=100, LightsBase=200 };
 @interface SnowApp : NSObject<NSApplicationDelegate> {
     NSStatusItem *status;
     NSMutableArray<SnowPanel *> *panels;
-    NSTimer *timer;
+    NSTimer *timer,*updateTimer;
     Options prefs;
     BOOL paused;
     Clock::time_point lastFrame,lastScan;
@@ -138,8 +139,18 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
 -(void)tick;
 @end
 @implementation SnowApp
+-(NSUserDefaults *)preferences {return NSUserDefaults.standardUserDefaults;}
+-(NSString *)updateDirectory {
+    NSURL *base=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+        inDomains:NSUserDomainMask].firstObject;
+    return [base URLByAppendingPathComponent:@"Snowfall" isDirectory:YES].path;
+}
+-(void)launchUpdater {updates::launch(self.updateDirectory);}
+-(void)checkForUpdates:(NSTimer *)sender {
+    if(updates::enabled(self.updateDirectory))[self launchUpdater];
+}
 -(void)applicationDidFinishLaunching:(NSNotification *)note {
-    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    NSUserDefaults *defaults=self.preferences;
     if([defaults objectForKey:@"settings"]) prefs=Options::unpack(int([defaults integerForKey:@"settings"]));
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     status.button.image=flakeIcon(64,YES);
@@ -148,7 +159,7 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
     menu.autoenablesItems=NO;
     NSArray *titles=@[@"Pause and hide",@"Clear snow",@"Snow style",@"Snow on window tops",
         @"Evergreens and lights",@"Light mode",@"Occasional sleigh",@"Santa tricks",@"Send Santa now",
-        @"Winter characters",@"Dance party now",@"Potato mode",@"Quit Snowfall"];
+        @"Winter characters",@"Dance party now",@"Potato mode",@"Automatic updates",@"Quit Snowfall"];
     for(int i=Pause;i<=Quit;i++){
         if(i==SnowMenu||i==Garland||i==Sleigh||i==Characters||i==Potato||i==Quit)
             [menu addItem:NSMenuItem.separatorItem];
@@ -176,6 +187,10 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
     timer=[NSTimer timerWithTimeInterval:prefs.frameMs()/1000. target:self selector:@selector(tickTimer:) userInfo:nil repeats:YES];
     timer.tolerance=.004;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+    updateTimer=[NSTimer scheduledTimerWithTimeInterval:86400 target:self selector:@selector(checkForUpdates:)
+        userInfo:nil repeats:YES];
+    updateTimer.tolerance=60;
+    [self checkForUpdates:nil];
 }
 -(void)checks {
     NSMenu *menu=status.menu;
@@ -191,6 +206,7 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
     [menu itemWithTag:Tricks].state=prefs.tricks?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Characters].state=prefs.characters?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Potato].state=prefs.potato?NSControlStateValueOn:NSControlStateValueOff;
+    [menu itemWithTag:AutoUpdates].state=updates::enabled(self.updateDirectory)?NSControlStateValueOn:NSControlStateValueOff;
     [menu itemWithTag:Sleigh].state=prefs.sleigh?NSControlStateValueOn:NSControlStateValueOff;
 }
 -(void)choose:(NSMenuItem *)sender {
@@ -228,9 +244,15 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
             if(paused){paused=NO;lastFrame=Clock::now();timer.fireDate=NSDate.date;}
             for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->sendSleigh(); }
             break;
+        case AutoUpdates:{
+            bool on=sender.state!=NSControlStateValueOn;
+            if(!updates::setEnabled(self.updateDirectory,on))NSBeep();
+            else if(on)[self checkForUpdates:nil];
+            [self checks];return;
+        }
         case Quit:[NSApp terminate:nil];return;
     }
-    [NSUserDefaults.standardUserDefaults setInteger:prefs.pack() forKey:@"settings"];
+    [self.preferences setInteger:prefs.pack() forKey:@"settings"];
     lastScan={};[self checks];[self tick];
 }
 -(void)applicationDidChangeScreenParameters:(NSNotification *)note {[self rebuild];}
@@ -309,6 +331,7 @@ int main(int argc,const char **argv){
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         if(argc==2&&!strcmp(argv[1],"--self-test")){
+            if(!updates::verifiedHelper())return 4;
             if(!NSScreen.screens.count)return 1;
             for(NSScreen *screen in NSScreen.screens){
                 SnowView *v=[[SnowView alloc] initFor:screen];if(!v)return 2;
