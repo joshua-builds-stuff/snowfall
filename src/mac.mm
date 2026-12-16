@@ -33,6 +33,9 @@ static std::vector<Window> visibleWindows(){
     for(NSDictionary *info in records){
         if([info[(id)kCGWindowLayer] intValue]!=0 || [info[(id)kCGWindowAlpha] doubleValue]<.03 ||
            [info[(id)kCGWindowOwnerPID] intValue]==NSProcessInfo.processInfo.processIdentifier) continue;
+        NSString *owner=info[(id)kCGWindowOwnerName];
+        if([owner isEqualToString:@"Window Server"] || [owner isEqualToString:@"Wallpaper"] ||
+           [owner isEqualToString:@"Dock"] || [owner isEqualToString:@"Control Center"]) continue;
         CGRect r;
         if(CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds],&r))
             result.push_back({[info[(id)kCGWindowNumber] unsignedLongValue],
@@ -56,11 +59,13 @@ static snow::Rect desktopRect(NSRect r){
 @public
     std::unique_ptr<Storm> storm;
     snow::Rect bounds, work;
+    CGDirectDisplayID displayID;
     BOOL covered;
     Options options;
     CGContextRef bitmap;
 }
 -(instancetype)initFor:(NSScreen *)screen;
+-(BOOL)resizeFor:(NSScreen *)screen;
 -(void)update:(double)dt preferences:(Options)prefs;
 @end
 @implementation SnowView
@@ -68,9 +73,11 @@ static snow::Rect desktopRect(NSRect r){
     NSRect frame=screen.visibleFrame;
     self=[super initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
     if(self){
+        displayID=[screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
         bounds=desktopRect(screen.frame);
         work=desktopRect(frame);
         int width=int(frame.size.width),height=int(frame.size.height);
+        if(width<1||height<1)return nil;
         // Work in points, allowing the compositor to scale consistently on Retina panels.
         storm=std::make_unique<Storm>(width,height,1,arc4random());
         CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
@@ -81,17 +88,35 @@ static snow::Rect desktopRect(NSRect r){
     }
     return self;
 }
+-(BOOL)resizeFor:(NSScreen *)screen {
+    NSRect frame=screen.visibleFrame;
+    bounds=desktopRect(screen.frame);
+    work=desktopRect(frame);
+    int width=int(frame.size.width),height=int(frame.size.height);
+    if(width<1||height<1)return NO;
+    if(width==int(storm->width) && height==int(storm->height)) return YES;
+    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
+    CGContextRef next=CGBitmapContextCreate(nullptr,width,height,8,width*4,space,
+                                            (CGBitmapInfo)kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(space);
+    if(!next)return NO;
+    if(bitmap)CGContextRelease(bitmap);
+    bitmap=next;
+    storm->resize(width,height,1.);
+    return YES;
+}
 -(BOOL)isOpaque{return NO;}
 -(void)dealloc{if(bitmap)CGContextRelease(bitmap);}
 -(void)update:(double)dt preferences:(Options)prefs{
     options=prefs;
     storm->step(dt,prefs);
+    Canvas canvas{int(storm->width),int(storm->height),(Color *)CGBitmapContextGetData(bitmap)};
+    canvas.draw(*storm,options);
     self.needsDisplay=YES;
 }
 -(void)drawRect:(NSRect)dirty {
-    Canvas canvas{int(storm->width),int(storm->height),(Color *)CGBitmapContextGetData(bitmap)};
-    canvas.draw(*storm,options);
     CGImageRef frame=CGBitmapContextCreateImage(bitmap);
+    if(!frame)return;
     CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
     CGContextSetBlendMode(ctx,kCGBlendModeCopy);
     CGContextDrawImage(ctx,self.bounds,frame);
@@ -174,22 +199,35 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
     else if(sender.tag>=LightsBase && sender.tag<LightsBase+lightCount)
         prefs.setLights(int(sender.tag-LightsBase));
     else switch(sender.tag){
-        case Pause:paused=!paused;timer.fireDate=paused?NSDate.distantFuture:NSDate.date;break;
+        case Pause:
+            paused=!paused;
+            if(!paused)lastFrame=Clock::now();
+            timer.fireDate=paused?NSDate.distantFuture:NSDate.date;
+            break;
         case Clear:for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->clear(); } break;
         case Roofs:prefs.ledges=!prefs.ledges;break;
         case Garland:prefs.greenery=!prefs.greenery;break;
         case Tricks:prefs.tricks=!prefs.tricks;break;
         case Characters:prefs.characters=!prefs.characters;break;
-        case Parade:prefs.characters=true; for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->paradeNow(); } break;
+        case Parade:
+            prefs.characters=true;
+            if(paused){paused=NO;lastFrame=Clock::now();timer.fireDate=NSDate.date;}
+            for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->paradeNow(); }
+            break;
         case Potato:
             prefs.potato=!prefs.potato;
             [timer invalidate];
             timer=[NSTimer timerWithTimeInterval:prefs.frameMs()/1000. target:self selector:@selector(tickTimer:) userInfo:nil repeats:YES];
+            timer.tolerance=.004;
             if(paused)timer.fireDate=NSDate.distantFuture;
             [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
             break;
         case Sleigh:prefs.sleigh=!prefs.sleigh;break;
-        case Fly:prefs.sleigh=true; for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->sendSleigh(); } break;
+        case Fly:
+            prefs.sleigh=true;
+            if(paused){paused=NO;lastFrame=Clock::now();timer.fireDate=NSDate.date;}
+            for(NSPanel *p in panels) { ((SnowView *)p.contentView)->storm->sendSleigh(); }
+            break;
         case Quit:[NSApp terminate:nil];return;
     }
     [NSUserDefaults.standardUserDefaults setInteger:prefs.pack() forKey:@"settings"];
@@ -198,9 +236,32 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
 -(void)applicationDidChangeScreenParameters:(NSNotification *)note {[self rebuild];}
 -(void)changed:(NSNotification *)note {lastScan={};[self tick];}
 -(void)rebuild {
-    for(NSPanel *p in panels)[p orderOut:nil];
-    panels=[NSMutableArray array];
+    NSMutableArray<SnowPanel *> *next=[NSMutableArray array];
+    NSMutableSet<SnowPanel *> *kept=[NSMutableSet set];
     for(NSScreen *screen in NSScreen.screens){
+        CGDirectDisplayID sid=[screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+        SnowPanel *match=nil;
+        for(SnowPanel *p in panels){
+            if([kept containsObject:p])continue;
+            SnowView *v=(SnowView *)p.contentView;
+            if(sid && v->displayID==sid){ match=p; break; }
+        }
+        if(match){
+            [kept addObject:match];
+            SnowView *v=(SnowView *)match.contentView;
+            if(NSEqualRects(match.frame,screen.visibleFrame)){
+                v->bounds=desktopRect(screen.frame);
+                v->work=desktopRect(screen.visibleFrame);
+                [next addObject:match];
+                continue;
+            }
+            if([v resizeFor:screen]){
+                [match setFrame:screen.visibleFrame display:NO];
+                [next addObject:match];
+                continue;
+            }
+            [match orderOut:nil];
+        }
         SnowView *view=[[SnowView alloc] initFor:screen];
         if(!view)continue;
         SnowPanel *p=[[SnowPanel alloc] initWithContentRect:screen.visibleFrame
@@ -214,8 +275,10 @@ enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tric
             NSWindowCollectionBehaviorFullScreenNone;
         p.animationBehavior=NSWindowAnimationBehaviorNone;
         p.contentView=view;
-        [panels addObject:p];
+        [next addObject:p];
     }
+    for(SnowPanel *p in panels) if(![kept containsObject:p]) [p orderOut:nil];
+    panels=next;
     lastFrame=Clock::now();lastScan={};[self tick];
 }
 -(void)tickTimer:(NSTimer *)sender {[self tick];}

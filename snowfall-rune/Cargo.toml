@@ -1,0 +1,23 @@
+[package]
+name = "snowfall-rune"
+version = "0.1.0"
+edition = "2024"
+description = "GPU-accelerated snowfall desktop overlay and screensaver built with Rune and wgpu"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf", default-features = false, features = ["png", "json", "embedded-fonts", "tooling"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[patch.crates-io]
+wgpu = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d383dc86559bfcff6ac5f9dedf7acf" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"

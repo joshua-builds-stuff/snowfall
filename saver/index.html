@@ -117,11 +117,17 @@
     if (s.sky) {
       try { s.sky.dispose(); } catch (_) { /* Context may already be gone. */ }
       // Relinquish the 4K drawing buffer now, even on rapid restarts.
-      if (!s.lite) {
+      if (!s.lite && s.canvas) {
         const gl = s.canvas.getContext('webgl2');
         gl?.getExtension('WEBGL_lose_context')?.loseContext();
       }
       s.sky = null;
+    }
+    if (s.overlay && s !== active) {
+      s.overlay.width = s.overlay.height = 0;
+      s.overlay.remove();
+      s.overlay = null;
+      s.ctx = null;
     }
   }
 
@@ -192,8 +198,9 @@
 
   function start(event, lite) {
     if (active || document.hidden) return;
+    const now = performance.now();
     const s = active = {
-      button: event.currentTarget, start: performance.now(),
+      button: event.currentTarget, start: now, graceUntil: now + 300,
       origin: event.detail ? [event.screenX,event.screenY] : null,
       frame: now => tick(s,now), lost: () => fallback(s),
       entered: !!fullscreen(), requested: false
@@ -224,6 +231,7 @@
     active = null;
     cancelAnimationFrame(s.raf);
     release(s);
+    if (typeof drawFestivities === 'function') drawFestivities.dispose?.();
     if (s.requested && fullscreen() === document.documentElement) exit();
     document.body.dataset.mode = 'idle';
     welcome.hidden = false;
@@ -244,8 +252,13 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   function changed() {
     if (!active) return;
-    if (fullscreen()) active.entered = true;
-    else if (active.entered) stop();
+    if (fullscreen()) {
+      active.entered = true;
+      active.graceUntil = performance.now() + 300;
+      active.origin = null;
+    } else if (active.entered) {
+      stop();
+    }
   }
   document.addEventListener('fullscreenchange', changed);
   document.addEventListener('webkitfullscreenchange', changed);
@@ -254,11 +267,13 @@
       if (e.repeat && e.key === 'Enter') e.preventDefault();
       return;
     }
+    if (e.key !== 'Escape' && performance.now() - active.start < 150) return;
     e.preventDefault();
     stop();
   });
   function move(e) {
     if (!active) return;
+    if (performance.now() < active.graceUntil) return;
     if (!active.origin) active.origin = [e.screenX-(e.movementX||0),e.screenY-(e.movementY||0)];
     if (Math.hypot(e.screenX-active.origin[0],e.screenY-active.origin[1]) > 5) stop();
   }
@@ -266,6 +281,7 @@
   window.addEventListener('mousemove', move);
   function dismiss(e) {
     if (!active) return;
+    if (performance.now() - active.start < 150) return;
     e.preventDefault();
     e.stopPropagation();
     stop();

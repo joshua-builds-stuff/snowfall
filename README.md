@@ -56,6 +56,8 @@ cd Snowfall-Omarchy
 
 Keep the extracted folder together. The launcher chooses the right binary for your CPU. Use `./snowfall menu` for Walker or the terminal menu. Run `./snowfall quit` to stop.
 
+For a GPU-accelerated Rust/wgpu Linux overlay and native Wayland fullscreen screensaver (sharing the same preferences and control commands), see [`snowfall-rune`](snowfall-rune/README.md).
+
 ## Pick a scene
 
 | Try this | Windows or macOS | Linux command |
@@ -81,6 +83,7 @@ These illustrations show placement on example desktops. The three screenshots ab
 
 - [All 11 light modes, seven snow styles, characters and troubleshooting](docs/usability.md)
 - [Linux launcher reference](linux/README.txt)
+- [Snowfall Rune GPU port (Rust/wgpu Linux overlay and native screensaver)](snowfall-rune/README.md)
 - [Builds, architecture, performance measurements and verification limits](docs/implementation.md)
 - [Security checks](docs/security-audit.md) and [release history](CHANGELOG.md)
 

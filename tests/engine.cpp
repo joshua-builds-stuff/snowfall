@@ -164,5 +164,56 @@ int main() {
         auto saved=Options::unpack(v);
         assert(saved.pack()==v && saved.lights==v/32);
     }
+
+    // Storm::resize preserves simulation state, rescales flakes, and invalidates caches.
+    {
+        Storm rstorm(1000,500,1.,99);
+        rstorm.setRoofs({{7,100,400,200,100}});
+        Options ropt;
+        for(int i=0;i<20;++i) rstorm.step(.05,ropt);
+        std::vector<Color> rpx(1000*500);
+        Canvas rc{1000,500,rpx.data()};
+        rc.draw(rstorm,ropt);
+        assert(!rstorm.needles.empty() && !rstorm.groundWave.empty());
+        double oldAge=rstorm.age, oldBank=rstorm.roofAge(7), oldTime=rstorm.time,
+               oldVisit=rstorm.visit, oldParade=rstorm.paradeAt;
+        double fx=rstorm.flakes[0].x, fy=rstorm.flakes[0].y;
+        rstorm.resize(2000,1000,2.);
+        assert(rstorm.width==2000 && rstorm.height==1000 && rstorm.scale==2.);
+        assert(rstorm.age==oldAge && rstorm.roofAge(7)==oldBank && rstorm.time==oldTime &&
+               rstorm.visit==oldVisit && rstorm.paradeAt==oldParade);
+        assert(rstorm.needles.empty() && rstorm.groundWave.empty() && rstorm.needleW==0 && rstorm.groundW==0);
+        assert(std::abs(rstorm.flakes[0].x-fx*2.)<1e-9 && std::abs(rstorm.flakes[0].y-fy*2.)<1e-9);
+        std::vector<Color> rpx2(2000*1000);
+        Canvas rc2{2000,1000,rpx2.data()};
+        rc2.draw(rstorm,ropt);
+        assert(rstorm.needleW==2000 && rstorm.needleH==1000 && rstorm.needleScale==2.);
+        assert(rstorm.groundW==2000 && rstorm.groundScale==2.);
+    }
+
+    // Canvas primitive edge cases and fast paths.
+    {
+        std::vector<Color> mini(20*20,0);
+        Canvas mc{20,20,mini.data()};
+        mc.put(0,0,0x123456,0.);
+        assert(mini[0]==0);
+        mc.put(0,0,0x123456,1.);
+        assert(mini[0]==0xFF123456u);
+        mc.put(1,0,0x804020,.5);
+        assert((mini[1]>>24)==128 && (mini[1]&255)<=128 && ((mini[1]>>8)&255)<=128 && ((mini[1]>>16)&255)<=128);
+        mc.oval(10,10,0,5,0xffffff);
+        mc.oval(10,10,5,-1,0xffffff);
+        mc.oval(10,10,5,5,0xffffff,1.,0.);
+        mc.dot(10,10,-2,0xffffff,1.,.8);
+        mc.dot(10,10,3,0xffffff,0.,.8);
+        mc.oval(-2.4,-2.4,4,4,0xffffff);
+        mc.dot(-1.7,-1.7,3,0xaabbcc,.7);
+        mc.line(-3.5,-3.5,24.5,24.5,2.,0xddeeff,.8);
+        for(auto p:mini) {
+            unsigned alpha=p>>24;
+            assert((p&255)<=alpha && ((p>>8)&255)<=alpha && ((p>>16)&255)<=alpha);
+        }
+    }
+
     puts("PASS: 11 light modes, 7 snow styles, sleigh tricks, parade, Potato mode, three-edge garland, multi-display clipping, full screen, occlusion, drifts, flight, alpha, preferences");
 }

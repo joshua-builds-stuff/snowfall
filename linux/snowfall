@@ -43,36 +43,61 @@ else
     exit 1
 fi
 if [ "$action" = menu ]; then
-    choices='santa     Send Santa now
+    cfg=
+    if [ -n "${XDG_CONFIG_HOME:-}" ]; then
+        cfg=$XDG_CONFIG_HOME/snowfall/settings
+    elif [ -n "${HOME:-}" ]; then
+        cfg=$HOME/.config/snowfall/settings
+    fi
+    v=29
+    if [ -n "$cfg" ] && [ -r "$cfg" ]; then
+        read -r raw <"$cfg" || raw=
+        case "$raw" in ''|*[!0-9]*) ;; *)
+            if [ "$raw" -ge 0 ] && [ "$raw" -lt 8192 ]; then v=$raw; fi ;;
+        esac
+    fi
+    snow=$(( (v & 3) | ((v >> 7) & 4) ))
+    lights=$(( (v >> 5) & 15 ))
+    if [ "$snow" -ge 7 ] || [ "$lights" -ge 11 ]; then
+        v=29; snow=1; lights=0
+    fi
+    ledges=$(( (v & 4) != 0 ))
+    greenery=$(( (v & 8) != 0 ))
+    sleigh=$(( (v & 16) != 0 ))
+    tricks=$(( (v & 1024) == 0 ))
+    characters=$(( (v & 2048) == 0 ))
+    potato=$(( (v & 4096) != 0 ))
+    on() { [ "$1" -ne 0 ] && printf '  ●' || true; }
+    choices="santa     Send Santa now
 party     Dance party now
-tricks    Toggle Santa tricks
-characters Toggle winter characters
-potato    Toggle Potato mode
-tour      Lights  · Grand tour
-classic   Lights  · Classic show
-twinkle   Lights  · Gentle twinkle
-warm      Lights  · Warm white
-candy     Lights  · Candy cane
-aurora    Lights  · Aurora
-cascade   Lights  · Snow cascade
-rainbow   Lights  · Rainbow chase
-fireplace Lights  · Fireplace
-stars     Lights  · Star sparkle
-bells     Lights  · Christmas bells
-garland   Toggle evergreens and lights
-ledges    Toggle snow on window tops
-sleigh    Toggle occasional sleigh
-flurries  Light snowfall
-steady    Steady snowfall
-heavy     Heavy snowfall
-blizzard  Blizzard
-powder    Powder puff
-diamond   Diamond dust
-globe     Snow globe
+tricks    Toggle Santa tricks$(on "$tricks")
+characters Toggle winter characters$(on "$characters")
+potato    Toggle Potato mode$(on "$potato")
+tour      Lights  · Grand tour$(on "$((lights == 10))")
+classic   Lights  · Classic show$(on "$((lights == 0))")
+twinkle   Lights  · Gentle twinkle$(on "$((lights == 1))")
+warm      Lights  · Warm white$(on "$((lights == 2))")
+candy     Lights  · Candy cane$(on "$((lights == 3))")
+aurora    Lights  · Aurora$(on "$((lights == 4))")
+cascade   Lights  · Snow cascade$(on "$((lights == 5))")
+rainbow   Lights  · Rainbow chase$(on "$((lights == 6))")
+fireplace Lights  · Fireplace$(on "$((lights == 7))")
+stars     Lights  · Star sparkle$(on "$((lights == 8))")
+bells     Lights  · Christmas bells$(on "$((lights == 9))")
+garland   Toggle evergreens and lights$(on "$greenery")
+ledges    Toggle snow on window tops$(on "$ledges")
+sleigh    Toggle occasional sleigh$(on "$sleigh")
+flurries  Light snowfall$(on "$((snow == 0))")
+steady    Steady snowfall$(on "$((snow == 1))")
+heavy     Heavy snowfall$(on "$((snow == 2))")
+blizzard  Blizzard$(on "$((snow == 3))")
+powder    Powder puff$(on "$((snow == 4))")
+diamond   Diamond dust$(on "$((snow == 5))")
+globe     Snow globe$(on "$((snow == 6))")
 clear     Clear drifts
 pause     Pause and hide
 resume    Resume snowfall
-quit      Quit Snowfall'
+quit      Quit Snowfall"
     if command -v walker >/dev/null 2>&1; then
         choice=$(printf '%s\n' "$choices" | walker --dmenu) || exit 0
     else

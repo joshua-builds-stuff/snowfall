@@ -34,6 +34,7 @@ flowchart TD
 | `src/windows.cpp` | Layered windows, taskbar menu and registry preferences |
 | `src/mac.mm` | Nonactivating panels, menu bar and user defaults |
 | `src/linux.cpp` and `src/hypr.hpp` | Layer surfaces, buffers, launcher commands and Hyprland layout |
+| `snowfall-rune/` | GPU-accelerated Rust/wgpu Linux overlay and native screensaver ([notes](../snowfall-rune/README.md)) |
 | `linux/` | Launcher, layer-shell protocol and packaged instructions |
 | `tests/` | Engine, layout, icon and native platform checks |
 | `build/` and `dist/` | Local build files and runnable outputs |
@@ -81,6 +82,8 @@ Run the commands from the source root. Each build runs the shared engine tests f
 | Omarchy Linux | C and C++17 compilers, pkgconf, Wayland client headers and scanner, wayland-protocols and nlohmann-json | Run `./build-linux.sh` | In `dist/Snowfall-Omarchy`, run `./snowfall` |
 
 The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher and one native binary. The [public archive](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0) bundles both ARM64 and x86-64.
+
+On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the same launcher commands as the C++ build.
 
 ## Screensaver and rendering cost
 
