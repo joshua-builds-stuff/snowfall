@@ -1,17 +1,18 @@
 # Snowfall
 
-**TL;DR** [Download Snowfall](#download-and-start) for [Windows 11](#windows-11), [macOS](#macos) or [Omarchy Linux](#start-on-omarchy). Let snow drift over your windows while you work, or open the [offline screensaver](#offline-browser-screensaver) for a night under the northern lights.
+**TL;DR** [Download Snowfall](#download-and-start) to put falling snow and Christmas lights over your windows on Windows, macOS or Omarchy Linux. Open the [offline screensaver](#offline-browser-screensaver) for a winter night sky, or [set up a fireplace on Google TV](#google-tv-and-android-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** and unreleased changes · Doc revision **7** · Updated 2026-12-16
-> Latest change: Added TV installation and the new Rune scene controls.
+> Documents **v1.4.0** (`839469f`) · Doc revision **8** · Updated 2026-12-16
+> Latest change: Added the Google TV source kit, emulator captures and Rune controls.
 <!-- /wtfm:revision -->
 
 ## See it in action
 
-![Snowfall's WebGL screensaver with northern lights, a lit cabin and Santa tossing presents](docs/images/aurora.webp)
-
-**The screensaver** takes over one browser window until you move the mouse, tap or press a key. It runs offline.
+| [Google TV and Android TV](google-tv/README.md) | [Offline browser screensaver](#offline-browser-screensaver) |
+| --- | --- |
+| [![Santa flies past the cabin window while a fire burns and a raccoon carries off a gift](docs/images/tv-cabin.webp)](docs/images/tv-cabin.webp) | [![Northern lights over a snow-covered cabin as Santa tosses presents](docs/images/aurora.webp)](docs/images/aurora.webp) |
+| Press **OK** for music, fire and snow controls. This capture comes from an Android TV emulator. | Choose **Start with GPU** or **Light mode**. Move the mouse, tap or press a key to exit. |
 
 | Diamond dust and Aurora | Blizzard and Candy cane |
 | --- | --- |
@@ -21,14 +22,15 @@
 
 ## Download and start
 
-Use your regular account. Quit any older copy first. Keep the old copy as a backup. **Coming from v1.2.0 or earlier?** Follow these steps once to get [automatic updates](#automatic-updates).
+**Already on v1.3.0?** The native desktop apps can [update automatically](#automatic-updates). For a first install or an upgrade from v1.2.0 or earlier, choose one download below. Use your regular account. Quit any older copy and keep it as a backup.
 
 | Install guide | Download | Choose this for |
 | --- | --- | --- |
 | [Windows 11](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | x64 PCs |
 | [macOS 14 or later](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Apple silicon Macs |
 | [Omarchy Standard](#start-on-omarchy) | [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Linux on ARM64 or x86-64, software rendering |
-| [Omarchy Rune GPU](#start-on-omarchy) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Linux on ARM64 or x86-64, Vulkan overlay and native screensaver |
+| [Omarchy Rune GPU](#start-on-omarchy) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Linux on ARM64 or x86-64, Vulkan overlay, Whiteout and native screensaver |
+| [Google TV and Android TV](#google-tv-and-android-tv) | [Snowfall-GoogleTV-source.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-GoogleTV-source.zip) | Source kit and desktop installer. Requires a JDK and Android SDK |
 | [Offline browser screensaver](#offline-browser-screensaver) | [Snowfall-Screensaver.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) | A fullscreen scene on any of the three systems |
 
 **Before opening a download**, get [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/SHA256SUMS) from the [same release](https://github.com/joshua-builds-stuff/snowfall/releases/latest). [Check your file](docs/security-audit.md#check-a-download). If the digest differs, stop.
@@ -86,7 +88,11 @@ With Rune, run `./snowfall screensaver --seconds 10` for a preview. See the [Run
 
 ### Google TV and Android TV
 
-The [TV app and desktop installer](google-tv/README.md) are available from source. Run `./google-tv/install-tv.sh` on macOS or Linux, or use the [Windows instructions](google-tv/README.md#install-from-the-desktop). Choose **Find TVs** for local discovery or enter the TV’s debugging address and port. Confirm the model with **Check TV** before installing. The installer leaves the system screensaver choice to you.
+Extract the [TV source kit](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-GoogleTV-source.zip) on your computer. The [TV guide](google-tv/README.md) covers the JDK, Android SDK and pairing. The installer builds the APK locally.
+
+1. Open a terminal in `Snowfall-GoogleTV`. Run `./google-tv/install-tv.sh` on macOS or Linux. On Windows, follow the [PowerShell steps](google-tv/README.md#install-from-the-desktop).
+2. Choose **Find TVs** or type the TV's address and connection port. Select **Check TV**, confirm the model and address, then select **Install Snowfall**.
+3. Press **Left** or **Right** to change scenes. Press **OK** for [music and fire settings](google-tv/README.md#use-the-remote). You can also [select Snowfall as a screensaver](google-tv/README.md#use-the-system-screensaver) on TVs that allow it.
 
 ### Offline browser screensaver
 
@@ -98,7 +104,7 @@ The [browser screensaver](docs/usability.md#run-the-screensaver) starts manually
 
 ## Automatic updates
 
-Starting with v1.3.0, the native desktop apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. The offline browser screensaver stays separate.
+Starting with v1.3.0, the native desktop apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. Update the browser ZIP manually. For a TV, [reinstall with the original Android key](google-tv/README.md#update-or-troubleshoot).
 
 See [automatic updates](docs/updates.md) for install locations, opt-out, backup recovery and release setup.
 
@@ -113,13 +119,13 @@ See [automatic updates](docs/updates.md) for install locations, opt-out, backup 
 | Reduce CPU use | **Potato mode** | `./snowfall potato` |
 | Hide everything | **Pause and hide** | `./snowfall pause` |
 
-The [Rune source build](snowfall-rune/README.md#build-and-run) and TV app add Whiteout, five more light shows and two new Santa stunts. These additions are not in the v1.3.0 downloads.
+Try **Whiteout** with **Meteor shower** lights on [Rune GPU](snowfall-rune/README.md) or [TV](google-tv/README.md) in v1.4.0. On Rune, run `./snowfall insane` followed by `./snowfall meteor`. Both editions have 16 light choices and six Santa stunts, including a double corkscrew and fireworks. Windows, Mac and Standard Linux retain seven snow styles, 11 light choices and four stunts.
 
 For a quiet desk, try **Flurries** and **Warm white**. Turn off **Occasional sleigh** and **Winter characters**. Snowfall remembers your choices. It leaves login, idle and lock settings alone.
 
 ## Desktop mockups
 
-These illustrations show placement on example desktops. The three screenshots above show the running software.
+These illustrations show placement on example desktops. The [screenshots above](#see-it-in-action) show the running software.
 
 | Omarchy | macOS | Windows 11 |
 | --- | --- | --- |
@@ -128,6 +134,7 @@ These illustrations show placement on example desktops. The three screenshots ab
 ## Guides
 
 - [Light modes, snow styles, characters and troubleshooting](docs/usability.md)
+- [TV installer, discovery and remote controls](google-tv/README.md)
 - [Linux launcher reference](linux/README.txt)
 - [Snowfall Rune GPU port (Rust/wgpu Linux overlay and native screensaver)](snowfall-rune/README.md)
 - [Builds, architecture, performance measurements and verification limits](docs/implementation.md)

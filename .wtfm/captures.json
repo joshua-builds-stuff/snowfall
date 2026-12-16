@@ -24,6 +24,36 @@
       "spec_hash": "e733f3b4603d3f59",
       "ui_hash": "04beceffc848af78"
     },
+    "tv-cabin": {
+      "captured": "2026-12-16",
+      "commit": "2a0bf76",
+      "spec_hash": "89712f48b8962f76",
+      "ui_hash": "5f33c75b03ad9ca1"
+    },
+    "tv-hearth": {
+      "captured": "2026-12-16",
+      "commit": "2a0bf76",
+      "spec_hash": "383a603369a070e4",
+      "ui_hash": "5f33c75b03ad9ca1"
+    },
+    "tv-pines": {
+      "captured": "2026-12-16",
+      "commit": "2a0bf76",
+      "spec_hash": "3e4cd37325f00366",
+      "ui_hash": "5f33c75b03ad9ca1"
+    },
+    "tv-settings": {
+      "captured": "2026-12-16",
+      "commit": "2a0bf76",
+      "spec_hash": "e4056e1703ca7f65",
+      "ui_hash": "5f33c75b03ad9ca1"
+    },
+    "tv-valley": {
+      "captured": "2026-12-16",
+      "commit": "2a0bf76",
+      "spec_hash": "c259e1321bbe90d7",
+      "ui_hash": "5f33c75b03ad9ca1"
+    },
     "welcome": {
       "captured": "2026-12-15",
       "commit": "cb1cac5",

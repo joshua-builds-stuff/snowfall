@@ -1,15 +1,15 @@
 # Building and changing Snowfall
 
-**TL;DR** One C++17 engine draws the desktop overlay on all three platforms. The optional Rune build adds a GPU overlay and native Linux screensaver. The browser screensaver runs on all three platforms. Start in `src/snow.hpp` for motion and accumulation or `src/paint.hpp` for artwork. Run the build script for your OS to test the engine and build the app.
+**TL;DR** Use the [build table](#build-test-and-run) to test your platform. The Standard desktop apps share a C++17 engine. Rune uses Rust and wgpu on Linux. The browser screensaver uses local JavaScript. The [TV app](#from-the-installer-to-the-tv) uses Java and OpenGL ES 3.0.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **6** · Updated 2026-12-16
-> Latest change: Recorded the v1.3.0 release and installation checks.
+> Documents **v1.4.0** (`839469f`) · Doc revision **7** · Updated 2026-12-16
+> Latest change: Traced TV installation and playback, Rune preferences and release checks.
 <!-- /wtfm:revision -->
 
 ## From display to overlay
 
-Each display has its own simulation. The platform code reads window positions and creates a transparent surface. The software renderer draws the snow, lights and sleigh directly into a pixel buffer.
+In the Standard desktop apps, each display has its own simulation. The platform code reads window positions and creates a transparent surface. The software renderer draws the snow, lights and sleigh directly into a pixel buffer.
 
 ```mermaid
 flowchart TD
@@ -35,11 +35,34 @@ flowchart TD
 | `src/mac.mm` | Nonactivating panels, menu bar and user defaults |
 | `src/linux.cpp` and `src/hypr.hpp` | Layer surfaces, buffers, launcher commands and Hyprland layout |
 | `snowfall-rune/` | GPU-accelerated Rust/wgpu Linux overlay and native screensaver ([notes](../snowfall-rune/README.md)) |
+| `google-tv/installer/` | Java desktop installer, TV discovery and simulated ADB tests |
+| `google-tv/app/` | Android launcher, screensaver service, rendering, sound, preferences and JVM tests |
 | `linux/` | Launcher, layer-shell protocol and packaged instructions |
 | `updater/` | Go helper, release signer, package validation and replacement tests |
 | `tests/` | Engine, layout, icon and native platform checks |
 | `build/` and `dist/` | Local build files and runnable outputs |
 | `docs/` | User guide, implementation notes, checks and mockups |
+
+## From the installer to the TV
+
+```mermaid
+flowchart TD
+    A[Manual address or attached device] --> C[Check TV]
+    B[ADB discovery] --> C
+    C --> D{Authorized TV?}
+    D -->|No| E[Stop and check the target]
+    D -->|Yes| F[Build local debug APK]
+    F --> G{Same ADB connection?}
+    G -->|No| E
+    G -->|Yes| H[Install on the checked transport]
+    H --> I[MainActivity]
+    I --> J[Saved TV preferences]
+    J --> K[SnowfallDreamService]
+```
+
+`SnowfallInstaller.java` combines `adb devices -l` with `adb mdns services`. It ignores pairing services and checks for the Leanback or television feature. It records the device address, label and ADB transport ID. Before `install -r`, it checks the selected device again. Installation and optional launch use that transport ID. The [TV guide](../google-tv/README.md) covers local pairing and recovery.
+
+`MainActivity` and `SnowfallDreamService` use the same preferences. The app handles the remote in `TvHudOverlay`. The screensaver dismisses on input and leaves the volume keys available. `SnowSimulation` supplies the moving objects. `SnowfallRenderer` and `GlShaders` draw the outdoor scene, room and fire. `HolidayAudioEngine` generates stereo music, wind and fire sounds locally.
 
 ## One frame
 
@@ -69,12 +92,15 @@ The defaults are steady snow, ridges, evergreens, the classic show, sleigh visit
 | Windows | `Settings` under `HKEY_CURRENT_USER\Software\Snowfall` |
 | macOS | `settings` in the `local.snowfall.desktop` defaults domain |
 | Linux | `$XDG_CONFIG_HOME/snowfall/settings`, normally `~/.config/snowfall/settings` |
+| Google TV and Android TV | `snowfall_tv_prefs` in the app's Android shared preferences |
+
+Rune writes a Standard-compatible value to `settings`. Whiteout becomes Blizzard. Light modes 11 through 15 become Grand tour. Rune saves the full value in `rune-presets` if a fallback is necessary. It restores the extra choices only if the compatible value still matches `settings`. This lets a change from Standard take precedence.
 
 The Linux launcher uses the current Wayland session. Check `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` if it cannot connect. The runtime directory holds `snowfall.sock`, its lock and the background log `snowfall.log`. The app uses `HYPRLAND_INSTANCE_SIGNATURE` to locate the compositor socket. Snowfall reads window metadata in memory. It saves neither screen images nor window lists.
 
 ## Build, test and run
 
-Install Go 1.26.x for the native update helper and put `go` on your PATH. See [automatic updates](updates.md) for verification and release setup. Run the commands from the source root. Each C++ build runs the shared engine tests first.
+For desktop builds, install Go 1.26.x for the native update helper and put `go` on your PATH. See [automatic updates](updates.md) for verification and release setup. Run the commands from the source root. Each C++ build runs the shared engine tests first.
 
 | System | Prerequisites | Build and check | Start |
 | --- | --- | --- | --- |
@@ -82,15 +108,19 @@ Install Go 1.26.x for the native update helper and put `go` on your PATH. See [a
 | macOS 14 or later | Xcode Command Line Tools and a graphical session | Run `./build-mac.sh` then `./test-mac.sh` | Open `dist/Snowfall.app` |
 | Omarchy Linux | C and C++17 compilers, pkgconf, Wayland client headers and scanner, wayland-protocols and nlohmann-json | Run `./build-linux.sh` | In `dist/Snowfall-Omarchy`, run `./snowfall` |
 
+The [TV kit](../google-tv/README.md#get-the-tv-kit) needs JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Its minimum Android API level is 26. From the root, run `./google-tv/test-installer.sh` for the installer fixtures. Run `./google-tv/build.sh` for the JVM tests and both APK variants. From `google-tv`, run `./gradlew lintDebug` for Android lint. Only the local debug variant is ready to sideload. The release variant is unsigned.
+
 The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher, one native client, its updater and a version marker. Each [Linux download](https://github.com/joshua-builds-stuff/snowfall/releases/latest) bundles both ARM64 and x86-64.
 
-On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the same launcher commands as the C++ build.
+On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the common launcher commands with the C++ build. Rune adds a native screensaver and the [extra scene controls](usability.md#choose-the-lights).
 
 ## Screensaver and rendering cost
 
 Open `saver/index.html` with its three local scripts. **Start with GPU** requests WebGL2. The sky shader animates the aurora and stars. Two cached scenery textures move at different rates. A second pass draws the snow as point sprites. Canvas 2D draws the garland and sleigh on top. The GPU path follows browser animation frames with a 3840 × 2160 pixel budget. The actual frame rate depends on the system.
 
 Light mode caches a 2D landscape, caps the frame at 1,048,576 pixels and targets 12 fps. It also handles a failed WebGL start or lost context. The standard desktop overlay uses software rendering. Rune uses the GPU, including in Potato mode.
+
+In Rune, Whiteout caps the storm at 11,000 flakes and moves 48 patches of mist independently of the flakes. A flake landing on a window cannot remove a patch of mist. In Potato mode, the Whiteout cap drops to 650 and the renderer omits the mist. The other Rune weather styles have a Potato cap of 360.
 
 ### Desktop benchmark for v1.1.0
 
@@ -106,11 +136,24 @@ The cache holds only thin strips at the top and sides. Potato mode draws one thi
 
 ## What was checked
 
+### TV and Rune in v1.4.0
+
+The [Android workflow](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49776978804) and the [desktop and browser workflow](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49776978720) passed on the [feature merge](https://github.com/joshua-builds-stuff/snowfall/pull/8). The latter built both Linux editions on ARM64 and x86-64. Publication runs only for a release tag.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| TV app | Nine JVM tests, both APK builds and Android lint passed. An isolated Google TV emulator showed all four scenes, the settings drawer and the screensaver. | No physical TV, speaker listening test or hardware GPU benchmark |
+| TV installer | Simulated discovery, manual input, authorization, target changes and installation passed. Installation and launch also ran on the emulator over loopback. | No multicast test on a home network |
+| Rune | The launcher and shared preference checks passed. The simulation tests covered all six stunts, Whiteout limits and 8,192 packed preference values. | No live multi-monitor Vulkan session in the documentation check |
+| Release preparation | A disposable clone built the Mac app and ran the C++ engine, updater and launcher tests. The extracted TV kit passed the installer tests and both help commands. | No change to an existing user installation |
+
+### Earlier releases
+
 The [v1.3.0 release workflow](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49729956900) passed all nine jobs. It built the Windows x64 and macOS ARM64 apps, both Linux editions on both architectures and the browser ZIP. It also ran the Windows control tests and macOS UI harness.
 
-The [installation guide](../README.md#download-and-start) uses the published v1.3.0 files. A separate check verified all five SHA-256 digests, the signed native manifest and the extracted Mac bundle signature. Both Linux launchers matched their tagged sources. Their update controls ran under a temporary home directory. Both installation examples extracted matching archives and stopped on damaged or missing files, missing checksum entries and existing folders. The test used `./snowfall updates status` in place of the final desktop launch. The browser ZIP contained the four expected files, and its three scripts passed syntax checks.
+The [installation guide](../README.md#download-and-start) was tested with the published v1.3.0 files. A separate check verified all five SHA-256 digests, the signed native manifest and the extracted Mac bundle signature. Both Linux launchers matched their tagged sources. Their update controls ran under a temporary home directory. Both installation examples extracted matching archives and stopped on damaged or missing files, missing checksum entries and existing folders. The test used `./snowfall updates status` in place of the final desktop launch. The browser ZIP contained the four expected files, and its three scripts passed syntax checks.
 
-The documentation check ran on macOS. It did not run Windows PowerShell, open the Windows tray, run Linux binaries or install into a live user profile. Rune delegates `./snowfall help` to its Linux binary, so that command requires Linux.
+The v1.3.0 documentation check ran on macOS. It did not run Windows PowerShell, open the Windows tray, run Linux binaries or install into a live user profile. Rune delegates `./snowfall help` to its Linux binary, so that command requires Linux.
 
 For v1.2.0, the [pre-release build](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49681420532) passed on Windows, macOS and both Linux architectures. Each Rune job passed 17 unit tests and a failed-start recovery test. The live Vulkan exit test requires an isolated compositor and a GPU. CI skipped it.
 
@@ -125,11 +168,12 @@ The table and browser results below describe the earlier v1.1.0 tests.
 
 The browser test ran the full WebGL scene on SwiftShader. It covered 2D fallback after context loss, fullscreen entry, Escape, pointer dismissal and restart. A separate Metal test on the M5 Pro drew 120 frames with the actual sky and snow shaders using blank scenery textures. It confirmed changing pixels and no graphics errors. End-to-end hardware frame rates, 4K performance and low-end PCs remain unmeasured.
 
-The Linux and screensaver screenshots show test sessions. The three desktop mockups illustrate placement. Use the [display checklist](https://github.com/joshua-builds-stuff/snowfall/blob/main/docs/usability.md#check-the-displays) to check input, fullscreen and monitor changes on hardware. Large displays increase the pixel count and memory traffic. Performance across multiple physical displays has not been measured.
+The Linux, TV and browser screenshots show test sessions. The three desktop mockups illustrate placement. Use the [display checklist](https://github.com/joshua-builds-stuff/snowfall/blob/main/docs/usability.md#check-the-displays) to check input, fullscreen and monitor changes on hardware. Large displays increase the pixel count and memory traffic. Performance across multiple physical displays has not been measured.
 
 ## Change a light pattern
 
-1. Edit `christmasLight` in `src/lights.hpp`. Check the transition back to the start of the 24-second cycle.
+1. For Standard, edit `lights::scene` in `src/lights.hpp`. Check the 24-second classic cycle and the 72-second Grand tour in `christmasLight`.
 2. Update the pattern checks in `tests/lights.hpp` and run the platform build.
 3. If you add a setting, keep existing values readable in `Options::unpack`. Update both native menus, `linux/snowfall` and the command handler in `src/linux.cpp`.
-4. Test both light modes, hide the garland and relaunch to check the saved choice.
+4. For Rune, check `snowfall-rune/src/snow.rs` and the packaged launcher. For TV, check `SnowSimulation.java` and `SnowfallPrefs.java`. Both use an 84-second Grand tour. Test the last transition back to the first pattern.
+5. Check all 11 Standard choices or all 16 Rune and TV choices. Hide the garland, then relaunch to check the saved setting.
