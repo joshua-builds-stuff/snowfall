@@ -11,6 +11,11 @@ pub(super) fn draw(out: &mut Vec<Prim>, storm: &Storm, opt: Options) {
             match storm.trick {
                 2 => route.comet(out, d, flight, storm.time),
                 3 => route.presents(out, flight, storm.trick_seed),
+                5 => route.rainbow_trail(out, d, flight, storm.time),
+                6 => {
+                    route.presents(out, flight, storm.trick_seed);
+                    route.fireworks(out, flight, storm.trick_seed, storm.time);
+                }
                 _ => {}
             }
         }
@@ -40,7 +45,8 @@ struct Route {
     height: f64,
     center: f64,
     radius: f64,
-    barrel_roll: bool,
+    roll_turns: f64,
+    wave_boost: f64,
 }
 
 impl Route {
@@ -54,13 +60,18 @@ impl Route {
             } else {
                 0.0
             },
-            barrel_roll: trick == 1,
+            roll_turns: match trick {
+                1 => 1.0,
+                5 => 2.0,
+                _ => 0.0,
+            },
+            wave_boost: if trick == 5 { 1.0 } else { 0.0 },
         }
     }
 
     fn roll(&self, d: f64) -> f64 {
-        if self.barrel_roll {
-            TAU * ease(0.5 + (d / self.width - self.center) / 0.24)
+        if self.roll_turns > 0.0 {
+            self.roll_turns * TAU * ease(0.5 + (d / self.width - self.center) / 0.28)
         } else {
             0.0
         }
@@ -74,7 +85,9 @@ impl Route {
             x += self.radius * (angle.sin() - angle);
             dy = self.radius * (angle.cos() - 1.0);
         }
-        let mut y = self.height * (0.22 + 0.052 * (8.0 * x / self.width).sin());
+        let amp = 0.052 + 0.036 * self.wave_boost;
+        let freq = 8.0 + 4.0 * self.wave_boost;
+        let mut y = self.height * (0.22 + amp * (freq * x / self.width).sin());
         if self.radius > 0.0 {
             y = y.max(2.0 * self.radius + 49.0);
         }
@@ -192,6 +205,102 @@ impl Route {
                     Rgb::hex(0xffda70),
                     alpha * (0.9 - 0.14 * k as f32),
                     0.8,
+                ));
+            }
+        }
+    }
+
+    fn rainbow_trail(&self, out: &mut Vec<Prim>, d: f64, flight: f64, time: f64) {
+        const BANDS: [u32; 7] = [
+            0xff2a55, 0xff8c1a, 0xffe838, 0x26f784, 0x24d4ff, 0x7b61ff, 0xff5ce1,
+        ];
+        let power = ease((0.36 - (flight - self.center).abs()) / 0.12);
+        if power == 0.0 {
+            return;
+        }
+        for i in (0..=40).rev() {
+            let u = i as f64 / 40.0;
+            let q = ((1.0 - u) * power) as f32;
+            let (x, y) = self.at(d - 22.0 - 230.0 * u * power);
+            let wave_y = 6.0 * (12.0 * u - 7.0 * time).sin();
+            for (b_idx, &hex) in BANDS.iter().enumerate() {
+                let offset = (b_idx as f64 - 3.0) * (3.2 + 2.4 * u);
+                out.push(Prim::oval(
+                    x as f32,
+                    (y + 5.0 + offset + wave_y) as f32,
+                    2.6 + 3.2 * q,
+                    1.9 + 1.8 * q,
+                    Rgb::hex(hex),
+                    0.46 * q,
+                    3.2,
+                ));
+            }
+        }
+        for i in 0..28 {
+            let age = (i as f64 * 0.618034 + time * 0.85).rem_euclid(1.0);
+            let (x, y) = self.at(d - 18.0 - age * 235.0 * power);
+            let sy = y + 5.0 + 18.0 * (i as f64 * 2.3 + time * 4.0).sin() * age;
+            let hex = BANDS[i % BANDS.len()];
+            out.push(Prim::oval(
+                x as f32,
+                sy as f32,
+                1.5,
+                1.5,
+                Rgb::hex(hex),
+                (power * (1.0 - age)) as f32,
+                1.0,
+            ));
+        }
+    }
+
+    fn fireworks(&self, out: &mut Vec<Prim>, flight: f64, seed: f64, time: f64) {
+        const COLORS: [u32; 5] = [0xff2e63, 0x08d9d6, 0xffde59, 0x9b5de5, 0x52ff7f];
+        for burst in 0..4 {
+            let launch = self.center - 0.14 + burst as f64 * 0.095;
+            let age = (flight - launch) * 14.0;
+            if !(0.0..2.2).contains(&age) {
+                continue;
+            }
+            let (bx, by) = self.at(launch * self.width);
+            let cx = bx - 28.0 + 18.0 * (seed * 11.0 + burst as f64).sin();
+            let cy = by - 24.0 - 26.0 * (burst % 2) as f64 - 18.0 * age + 14.0 * age * age;
+            let radius = 8.0 + 46.0 * ease(age / 1.4);
+            let fade = ease((2.2 - age) / 0.8) as f32;
+            let primary = Rgb::hex(COLORS[burst % COLORS.len()]);
+            let secondary = Rgb::hex(COLORS[(burst + 2) % COLORS.len()]);
+
+            for s in 0..16 {
+                let ang = s as f64 * (TAU / 16.0) + seed * 3.0 + burst as f64 * 0.4;
+                let (sa, ca) = ang.sin_cos();
+                let px = cx + ca * radius;
+                let py = cy + sa * radius;
+                let tx = cx + ca * (radius * 0.62);
+                let ty = cy + sa * (radius * 0.62);
+                let col = if s % 2 == 0 { primary } else { secondary };
+                line(out, (tx, ty), (px, py), 1.8, col, fade * 0.85);
+                out.push(Prim::oval(
+                    px as f32,
+                    py as f32,
+                    2.2,
+                    2.2,
+                    Rgb::hex(0xfff9d6),
+                    fade,
+                    2.2,
+                ));
+            }
+            // Inner shimmer ring
+            let inner = radius * 0.48;
+            for s in 0..8 {
+                let ang = s as f64 * (TAU / 8.0) + time * 1.5;
+                let (sa, ca) = ang.sin_cos();
+                out.push(Prim::oval(
+                    (cx + ca * inner) as f32,
+                    (cy + sa * inner) as f32,
+                    1.5,
+                    1.5,
+                    primary,
+                    fade * 0.75,
+                    1.6,
                 ));
             }
         }
@@ -611,7 +720,7 @@ mod tests {
         assert!(!plain.is_empty());
         opt.tricks = true;
         let mut scenes = vec![plain];
-        for trick in 1..=4 {
+        for trick in 1..=6 {
             storm.trick = trick;
             let frame = render(&storm, opt);
             assert!(!frame.is_empty());
@@ -625,6 +734,26 @@ mod tests {
         }
         opt.sleigh = false;
         assert!(render(&storm, opt).is_empty());
+    }
+
+    #[test]
+    fn extended_tricks_render_across_the_whole_flight() {
+        let mut storm = Storm::new(1920.0, 1080.0, 42);
+        storm.send_sleigh();
+        let opt = Options {
+            characters: false,
+            ..Options::default()
+        };
+        for trick in [5, 6] {
+            storm.trick = trick;
+            for seed in [0.0, 0.5, 1.0] {
+                storm.trick_seed = seed;
+                for progress in [0.001, 0.25, 0.5, 0.75, 0.999] {
+                    storm.time = storm.visit + 18.0 * progress;
+                    assert!(!render(&storm, opt).is_empty());
+                }
+            }
+        }
     }
 
     #[test]

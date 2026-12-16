@@ -143,29 +143,29 @@ fn vs_prim(@builtin(vertex_index) vid: u32, inst: PrimIn) -> PrimOut {
     let corner = vec2<f32>(f32(vid & 1u), f32((vid >> 1u) & 1u));
     let kind = inst.p1.w;
 
-    var mn: vec2<f32>;
-    var mx: vec2<f32>;
+    var pt: vec2<f32>;
     if kind < 0.5 {
-        // Capsule from (ax, ay) to (bx, by) with radius r1 + blur
-        let pad = inst.p1.x + inst.p1.z + 1.5;
-        mn = min(inst.p0.xy, inst.p0.zw) - vec2<f32>(pad);
-        mx = max(inst.p0.xy, inst.p0.zw) + vec2<f32>(pad);
+        // Follow the streak's axis instead of shading its whole bounding box.
+        let delta = inst.p0.zw - inst.p0.xy;
+        let span = length(delta);
+        let axis = select(vec2<f32>(1.0, 0.0), delta / max(span, 0.001), span > 0.001);
+        let normal = vec2<f32>(-axis.y, axis.x);
+        let pad = inst.p1.x + 0.5 * max(inst.p1.z, 0.65) + 0.75;
+        pt = mix(inst.p0.xy, inst.p0.zw, corner.x)
+           + pad * (axis * (2.0 * corner.x - 1.0) + normal * (2.0 * corner.y - 1.0));
     } else if kind < 1.5 {
         // Oval / snowflake centered at (ax, ay) with radii (r1, r2) + blur
         let rx = max(inst.p1.x, 0.1);
         let ry = max(inst.p1.y, 0.1);
         let ratio = vec2<f32>(max(1.0, rx / ry), max(1.0, ry / rx));
         let pad = vec2<f32>(rx, ry) + vec2<f32>(0.5 * inst.p1.z) * ratio + vec2<f32>(1.5);
-        mn = inst.p0.xy - pad;
-        mx = inst.p0.xy + pad;
+        pt = inst.p0.xy + (2.0 * corner - 1.0) * pad;
     } else {
         // Bulb with radial bloom halo of radius p0.z
         let halo = max(inst.p0.z, max(inst.p1.x, inst.p1.y) + 8.0) + 2.0;
-        mn = inst.p0.xy - vec2<f32>(halo);
-        mx = inst.p0.xy + vec2<f32>(halo);
+        pt = inst.p0.xy + (2.0 * corner - 1.0) * halo;
     }
 
-    let pt = mix(mn, mx, corner);
     let ndc = (pt / g.logical_size) * 2.0 - 1.0;
     return PrimOut(vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0), pt, inst.p0, inst.p1, inst.color);
 }

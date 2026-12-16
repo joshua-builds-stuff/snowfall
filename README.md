@@ -3,8 +3,8 @@
 **TL;DR** [Download Snowfall](#download-and-start) for [Windows 11](#windows-11), [macOS](#macos) or [Omarchy Linux](#start-on-omarchy). Let snow drift over your windows while you work, or open the [offline screensaver](#offline-browser-screensaver) for a night under the northern lights.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **6** · Updated 2026-12-16
-> Latest change: Added installation steps for each platform and the offline screensaver.
+> Documents **v1.3.0** and unreleased changes · Doc revision **7** · Updated 2026-12-16
+> Latest change: Added TV installation and the new Rune scene controls.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -84,6 +84,10 @@ Keep the entire extracted folder together, including `.snowfall-version` and the
 
 With Rune, run `./snowfall screensaver --seconds 10` for a preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
 
+### Google TV and Android TV
+
+The [TV app and desktop installer](google-tv/README.md) are available from source. Run `./google-tv/install-tv.sh` on macOS or Linux, or use the [Windows instructions](google-tv/README.md#install-from-the-desktop). Choose **Find TVs** for local discovery or enter the TV’s debugging address and port. Confirm the model with **Check TV** before installing. The installer leaves the system screensaver choice to you.
+
 ### Offline browser screensaver
 
 1. Download [Snowfall-Screensaver.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) and [check the file](docs/security-audit.md#check-a-download). Extract all four files into one folder. Keep `sky.js`, `festivities.js` and `fallback.js` beside `index.html`.
@@ -94,7 +98,7 @@ The [browser screensaver](docs/usability.md#run-the-screensaver) starts manually
 
 ## Automatic updates
 
-Starting with v1.3.0, the native apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. The offline browser screensaver stays separate.
+Starting with v1.3.0, the native desktop apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. The offline browser screensaver stays separate.
 
 See [automatic updates](docs/updates.md) for install locations, opt-out, backup recovery and release setup.
 
@@ -102,12 +106,14 @@ See [automatic updates](docs/updates.md) for install locations, opt-out, backup 
 
 | Try this | Windows or macOS | Linux command |
 | --- | --- | --- |
-| Cycle through nine light patterns | **Light mode → Grand tour** | `./snowfall tour` |
+| Cycle through light patterns | **Light mode → Grand tour** | `./snowfall tour` |
 | Whip up a blizzard | **Snow style → Blizzard** | `./snowfall blizzard` |
 | Send Santa on a surprise flight | **Send Santa now** | `./snowfall santa` |
 | Bring out the dancers or gift thief | **Dance party now** | `./snowfall party` |
 | Reduce CPU use | **Potato mode** | `./snowfall potato` |
 | Hide everything | **Pause and hide** | `./snowfall pause` |
+
+The [Rune source build](snowfall-rune/README.md#build-and-run) and TV app add Whiteout, five more light shows and two new Santa stunts. These additions are not in the v1.3.0 downloads.
 
 For a quiet desk, try **Flurries** and **Warm white**. Turn off **Occasional sleigh** and **Winter characters**. Snowfall remembers your choices. It leaves login, idle and lock settings alone.
 
@@ -121,7 +127,7 @@ These illustrations show placement on example desktops. The three screenshots ab
 
 ## Guides
 
-- [All 11 light modes, seven snow styles, characters and troubleshooting](docs/usability.md)
+- [Light modes, snow styles, characters and troubleshooting](docs/usability.md)
 - [Linux launcher reference](linux/README.txt)
 - [Snowfall Rune GPU port (Rust/wgpu Linux overlay and native screensaver)](snowfall-rune/README.md)
 - [Builds, architecture, performance measurements and verification limits](docs/implementation.md)

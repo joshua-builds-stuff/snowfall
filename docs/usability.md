@@ -3,8 +3,8 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. To fill the screen with a winter landscape, open the separate screensaver.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **4** · Updated 2026-12-16
-> Latest change: Linked each platform to its installation steps.
+> Documents **v1.3.0** and unreleased changes · Doc revision **5** · Updated 2026-12-16
+> Latest change: Added source-only Rune and TV controls.
 <!-- /wtfm:revision -->
 
 ## Start and stop
@@ -41,6 +41,8 @@ Open **Snow style**. On Linux, run `./snowfall` followed by a command from the t
 | Diamond dust | `diamond` | Tiny glints and ice crystals |
 | Snow globe | `globe` | Swirls that lift flakes back into the air |
 
+The [Rune source build](../snowfall-rune/README.md#build-and-run) adds **Insane whiteout** (`./snowfall insane`) with crosswinds, streaks and drifting mist. The [TV app](../google-tv/README.md) also offers **Snow Off**.
+
 Use **Snow on window tops** or `./snowfall ledges` for narrow ridges on exposed windows. A minimized or fully covered window can lose its ridge. The bottom bank stays below 2% of the usable height. A visible taskbar or Dock usually sets the lower edge. An auto-hidden bar can appear over the snow.
 
 ## Choose the lights
@@ -61,12 +63,14 @@ Use **Evergreens and lights** or `./snowfall garland` to toggle the top and both
 | Christmas bells | `bells` | Red and gold pulses |
 | Grand tour | `tour` | Nine presets with soft transitions over 72 seconds |
 
+Rune and TV source builds add **Cyberfrost** (`cyber`), **Peppermint swirl** (`peppermint`), **Fire & ice** (`fireice`), **Holiday rave** (`rave`) and **Meteor shower** (`meteor`). Their Grand tour rotates through 14 patterns in 84 seconds. The command names are for Rune. On TV, press OK and choose **Christmas Lights**.
+
 The older `./snowfall lights` command still switches between gentle twinkle and the classic show.
 
 ## Invite the cast
 
 1. Choose **Send Santa now** or run `./snowfall santa`. This also enables **Occasional sleigh**. Each pass lasts 18 seconds. The next starts after a random wait of 40 to 105 seconds.
-2. Leave **Santa tricks** on for barrel rolls, fiery trails, presents and loops. Switch it off for straight flights. Use `./snowfall tricks` to toggle tricks or `./snowfall sleigh` to toggle visits.
+2. Leave **Santa tricks** on for barrel rolls, fiery trails, presents and loops. Rune and TV source builds add a double corkscrew with a rainbow trail and fireworks with a shower of gifts. Switch it off for straight flights. Use `./snowfall tricks` to toggle tricks or `./snowfall sleigh` to toggle visits.
 3. Choose **Dance party now** or run `./snowfall party` to call the snowman and penguins or a gift-stealing raccoon. This turns on **Winter characters**. A visit lasts 12 seconds. The next follows a pause of 24 to 66 seconds.
 4. Toggle **Winter characters** or run `./snowfall characters` to hide the cast. Santa has his own switch.
 

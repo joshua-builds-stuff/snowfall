@@ -1,0 +1,42 @@
+name: Google TV
+
+on:
+  pull_request:
+    paths:
+      - 'google-tv/**'
+      - '.github/workflows/google-tv.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'google-tv/**'
+      - '.github/workflows/google-tv.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  google-tv:
+    name: Android TV build, lint and installer tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: google-tv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test the desktop installer with simulated ADB responses
+        run: ./test-installer.sh
+      - name: Check the Gradle wrapper and Android SDK
+        run: |
+          echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Test, build and lint the TV app
+        run: |
+          ./build.sh
+          ./gradlew lintDebug --console=plain

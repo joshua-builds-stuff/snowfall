@@ -788,6 +788,28 @@ mod actors;
 
 fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool) {
     let t = storm.time;
+    if intensity == 7 && !potato {
+        // The mist travels independently of flakes landing on window ledges.
+        // Wrap beyond both edges, and bound fill cost even on 4K desktops.
+        let count = (storm.width * storm.height / 40_000.0).clamp(5.0, 48.0) as usize;
+        for i in 0..count {
+            let k = i as f64;
+            let z = (k * 0.618_034).fract();
+            let phase = k * 2.4 + storm.wind_phase;
+            let x = (k * 743.0 + t * (170.0 + 240.0 * z)).rem_euclid(storm.width + 320.0) - 160.0;
+            let y = storm.height * ((k * 0.381_966 + 0.2).fract() + 0.05 * (phase + t * 0.7).sin());
+            let r = (34.0 + z * 30.0) as f32;
+            out.push(Prim::oval(
+                x as f32,
+                y as f32,
+                r * 1.45,
+                r * 0.72,
+                Rgb::hex(0xeef7ff),
+                (0.085 + 0.065 * z) as f32,
+                r * 0.9,
+            ));
+        }
+    }
     for fl in &storm.flakes {
         let x = fl.x as f32;
         let y = fl.y as f32;
@@ -916,6 +938,30 @@ fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool)
                     Rgb::hex(0xf9fdff),
                     (0.52 + 0.44 * z) as f32,
                     if potato { 0.9 } else { 1.0 + zf },
+                ));
+            }
+            7 => {
+                // Insane mode: full whiteout conditions with violent streaks + blowing snow fog.
+                let shutter = 0.015 + 0.022 * z;
+                let dx = (fl.vx * shutter) as f32;
+                let dy = (fl.vy * shutter) as f32;
+                out.push(Prim::capsule(
+                    x - dx,
+                    y - dy,
+                    x,
+                    y,
+                    (0.85 + 1.85 * z) as f32,
+                    Rgb::hex(0xdaf0ff),
+                    (0.28 + 0.48 * z) as f32,
+                ));
+                out.push(Prim::oval(
+                    x,
+                    y,
+                    (0.75 + 1.65 * z * z) as f32,
+                    (0.75 + 1.65 * z * z) as f32,
+                    Rgb::hex(0xffffff),
+                    (0.55 + 0.45 * z) as f32,
+                    1.4,
                 ));
             }
             _ => {
@@ -1236,5 +1282,60 @@ impl Compositor<OverlayState> for SnowCompositor {
                 pass.draw(0..4, 0..bank_count);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod weather_tests {
+    use super::*;
+
+    #[test]
+    fn snowfall_shader_validates() {
+        use wgpu::naga;
+        let shader = naga::front::wgsl::parse_str(include_str!("snowfall.wgsl")).unwrap();
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&shader)
+        .unwrap();
+    }
+
+    #[test]
+    fn weather_is_finite_and_whiteout_has_a_fixed_mist_budget() {
+        let mut storm = Storm::new(3840.0, 2160.0, 42);
+        for intensity in 0..8 {
+            for potato in [false, true] {
+                let options = Options {
+                    intensity,
+                    potato,
+                    ..Options::default()
+                };
+                storm.step(0.033, options);
+                let mut prims = Vec::new();
+                push_weather(&mut prims, &storm, intensity, potato);
+                assert!(!prims.is_empty());
+                for p in &prims {
+                    assert!(
+                        p.p0.iter()
+                            .chain(&p.p1)
+                            .chain(&p.color)
+                            .all(|x| x.is_finite())
+                    );
+                    assert!((0.0..=1.0).contains(&p.color[3]));
+                }
+                if intensity == 7 {
+                    let mist = if potato { 0 } else { 48 };
+                    assert_eq!(prims.len(), storm.flakes.len() * 2 + mist);
+                    storm.flakes.clear();
+                    let mut empty = Vec::new();
+                    push_weather(&mut empty, &storm, intensity, potato);
+                    assert_eq!(empty.len(), mist);
+                    for (a, b) in prims.iter().zip(&empty) {
+                        assert_eq!(a.p0, b.p0);
+                    }
+                }
+            }
+        }
     }
 }

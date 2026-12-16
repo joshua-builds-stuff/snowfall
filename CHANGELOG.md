@@ -3,11 +3,16 @@
 **TL;DR** [Snowfall 1.3.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.3.0) adds signed automatic updates for the native apps. Users of v1.2.0 and earlier need one manual upgrade.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **5** · Updated 2026-12-16
-> Latest change: Recorded the new installation guide.
+> Documents **v1.3.0** and unreleased changes · Doc revision **6** · Updated 2026-12-16
+> Latest change: Recorded the TV port and Rune scene additions.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
+
+### Added
+
+- [Google TV and Android TV](google-tv/README.md) app with four scenes, offline sound, remote controls and an optional system screensaver. The desktop installer supports explicit addresses and ADB multicast DNS discovery.
+- [Rune GPU](snowfall-rune/README.md) Whiteout, five light shows, a longer Grand tour and two sleigh stunts. Standard reads compatible fallback modes from shared settings.
 
 ### Changed
 

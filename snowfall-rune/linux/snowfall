@@ -83,20 +83,24 @@ fi
 
 if [ "$action" = menu ]; then
     cfg=${XDG_CONFIG_HOME:-${HOME:-}/.config}/snowfall/settings
+    # Read Standard's fallback first, then accept a matching Rune extension.
+    valid_setting() {
+        case "$1" in ''|*[!0-9]*|0?*|?????*) return 1 ;; esac
+        [ "$1" -lt 8192 ]
+    }
     v=29
-    if [ -r "$cfg" ] && read -r raw <"$cfg"; then
-        case "$raw" in
-            ''|*[!0-9]*) ;;
-            *)
-                if [ "$raw" -ge 0 ] && [ "$raw" -lt 8192 ]; then
-                    w=$(( (raw & 3) | ((raw >> 7) & 4) ))
-                    l=$(( (raw >> 5) & 15 ))
-                    if [ "$w" -lt 7 ] && [ "$l" -lt 11 ]; then
-                        v=$raw
-                    fi
-                fi
-                ;;
-        esac
+    if [ -r "$cfg" ]; then
+        read -r raw <"$cfg" || :
+        extra=${cfg%/*}/rune-presets
+        if valid_setting "$raw"; then
+            v=$raw
+            if [ -r "$extra" ] && read -r full <"$extra" && valid_setting "$full"; then
+                fallback=$full
+                if [ $((full & 515)) -eq 515 ]; then fallback=$((fallback - 512)); fi
+                if [ $(((full >> 5) & 15)) -gt 10 ]; then fallback=$(((fallback & ~480) | 320)); fi
+                if [ "$fallback" -eq "$raw" ]; then v=$full; fi
+            fi
+        fi
     fi
     weather=$(( (v & 3) | ((v >> 7) & 4) ))
     lights=$(( (v >> 5) & 15 ))
@@ -118,6 +122,11 @@ rainbow   Lights  · Rainbow chase$(mark_eq "$lights" 6)
 fireplace Lights  · Fireplace$(mark_eq "$lights" 7)
 stars     Lights  · Star sparkle$(mark_eq "$lights" 8)
 bells     Lights  · Christmas bells$(mark_eq "$lights" 9)
+cyber     Lights  · Cyberfrost$(mark_eq "$lights" 11)
+peppermint Lights · Peppermint swirl$(mark_eq "$lights" 12)
+fireice   Lights  · Fire & ice$(mark_eq "$lights" 13)
+rave      Lights  · Holiday rave$(mark_eq "$lights" 14)
+meteor    Lights  · Meteor shower$(mark_eq "$lights" 15)
 garland   Toggle evergreens and lights$(mark_bit 8)
 ledges    Toggle snow on window tops$(mark_bit 4)
 sleigh    Toggle occasional sleigh$(mark_bit 16)
@@ -131,6 +140,7 @@ blizzard  Blizzard$(mark_eq "$weather" 3)
 powder    Powder puff$(mark_eq "$weather" 4)
 diamond   Diamond dust$(mark_eq "$weather" 5)
 globe     Snow globe$(mark_eq "$weather" 6)
+insane    Insane whiteout$(mark_eq "$weather" 7)
 clear     Clear drifts
 pause     Pause and hide
 resume    Resume snowfall
@@ -143,7 +153,7 @@ quit      Quit Snowfall"
 fi
 case "$action" in
     screensaver) exec "$app" screensaver ;;
-    santa|lights|garland|ledges|sleigh|tricks|characters|party|potato|flurries|steady|heavy|blizzard|powder|diamond|globe|classic|twinkle|warm|candy|aurora|cascade|rainbow|fireplace|stars|bells|tour|clear|pause|resume|quit) exec "$app" "$action" ;;
+    santa|lights|garland|ledges|sleigh|tricks|characters|party|potato|flurries|steady|heavy|blizzard|powder|diamond|globe|insane|classic|twinkle|warm|candy|aurora|cascade|rainbow|fireplace|stars|bells|tour|cyber|peppermint|fireice|rave|meteor|clear|pause|resume|quit) exec "$app" "$action" ;;
     '') exit 0 ;;
     *) echo 'Unknown command. Try ./snowfall help' >&2; exit 2 ;;
 esac
