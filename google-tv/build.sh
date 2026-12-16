@@ -2,15 +2,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk}"
-export ANDROID_HOME="${ANDROID_HOME:-/home/shuv/Android/Sdk}"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+if [[ -n "${JAVA_HOME:-}" ]]; then
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+if [[ -z "${ANDROID_HOME:-}" && ! -f local.properties ]]; then
+    for sdk in "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+        if [[ -n "$sdk" && -d "$sdk/platforms" ]]; then
+            export ANDROID_HOME="$sdk"
+            break
+        fi
+    done
+fi
 
-[ -f local.properties ] || echo "sdk.dir=$ANDROID_HOME" > local.properties
+# A developer's local debug key is only for sideloading. Keep release builds unsigned.
+./gradlew testDebugUnitTest assembleDebug assembleRelease --console=plain
 
-./gradlew testDebugUnitTest assembleRelease --console=plain
-
-OUT_DIR="../dist/Snowfall-GoogleTV"
-mkdir -p "$OUT_DIR"
-cp app/build/outputs/apk/release/app-release.apk "$OUT_DIR/snowfall-googletv.apk"
-echo "Built $OUT_DIR/snowfall-googletv.apk"
+out=../dist/Snowfall-GoogleTV
+mkdir -p "$out"
+cp app/build/outputs/apk/debug/app-debug.apk "$out/snowfall-googletv.apk"
+echo "Built $out/snowfall-googletv.apk for local testing"

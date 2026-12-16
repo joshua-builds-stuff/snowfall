@@ -61,6 +61,7 @@ public final class HolidayAudioEngine {
         double phase3;
         double freq;
         float velocity;
+        int fadeSamples;
         double ageSec;
         double holdSec;
         float lpState;
@@ -161,17 +162,17 @@ public final class HolidayAudioEngine {
     private final StereoReverb reverb = new StereoReverb();
     private final float[] revOut = new float[2];
 
-    private volatile boolean running;
     private volatile boolean musicPausedByMediaKey;
-    private Thread audioThread;
-    private TrackListener trackListener;
+    private volatile Thread audioThread;
+    private volatile TrackListener trackListener;
 
     // Sequencer state
-    private int currentCarolIdx = 0;
+    private volatile int currentCarolIdx = 0;
     private int nextEventIdx = 0;
     private double currentBeat = 0.0;
     private long lastSkipSeq = 0L;
     private int lastCarolSelection = -1;
+    private int lastMusicStyle = -1;
     private double droneTimer = 0.0;
     private int droneChordIdx = 0;
 
@@ -216,9 +217,8 @@ public final class HolidayAudioEngine {
         return carols[currentCarolIdx % carols.length].title;
     }
 
-    public boolean toggleMediaPlayPause() {
-        musicPausedByMediaKey = !musicPausedByMediaKey;
-        return !musicPausedByMediaKey;
+    public void setMusicPaused(boolean paused) {
+        musicPausedByMediaKey = paused;
     }
 
     public boolean isMusicPausedByMediaKey() {
@@ -226,37 +226,25 @@ public final class HolidayAudioEngine {
     }
 
     public synchronized void start() {
-        if (running) return;
-        running = true;
+        if (audioThread != null && audioThread.isAlive()) return;
         audioThread = new Thread(this::runAudioLoop, "SnowfallHolidayAudio");
         audioThread.setPriority(Thread.NORM_PRIORITY + 1);
         audioThread.start();
     }
 
     public synchronized void stop() {
-        running = false;
-        Thread t = audioThread;
+        Thread prior = audioThread;
         audioThread = null;
-        if (t != null) {
-            t.interrupt();
-            try {
-                t.join(400);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        if (prior != null) prior.interrupt();
     }
 
     private void runAudioLoop() {
-        int minBuf = AudioTrack.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT
-        );
-        int bufferBytes = Math.max(minBuf, BLOCK_FRAMES * 4 * 3);
-
-        AudioTrack track;
+        Thread owner = Thread.currentThread();
+        AudioTrack track = null;
         try {
+            int minBuf = AudioTrack.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+            int bufferBytes = Math.max(minBuf, BLOCK_FRAMES * 4 * 3);
             track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -270,25 +258,27 @@ public final class HolidayAudioEngine {
                 .setBufferSizeInBytes(bufferBytes)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build();
+            if (audioThread != owner) return;
             track.play();
-        } catch (Throwable t) {
-            return;
-        }
-
-        short[] pcm = new short[BLOCK_FRAMES * 2];
-        try {
-            while (running && !Thread.currentThread().isInterrupted()) {
-                SnowfallPrefs.State opt = prefs.get();
-                synthesizeBlock(pcm, BLOCK_FRAMES, opt);
-                int written = track.write(pcm, 0, pcm.length);
-                if (written < 0) break;
+            short[] pcm = new short[BLOCK_FRAMES * 2];
+            while (audioThread == owner && !owner.isInterrupted()) {
+                // Never let a retired writer touch the shared synthesizer on a quick
+                // pause/resume. Keep potentially blocking device I/O outside the lock.
+                synchronized (this) {
+                    if (audioThread != owner) return;
+                    synthesizeBlock(pcm, BLOCK_FRAMES, prefs.get());
+                }
+                int offset = 0;
+                while (offset < pcm.length && audioThread == owner) {
+                    int written = track.write(pcm, offset, pcm.length - offset);
+                    if (written <= 0) return;
+                    offset += written;
+                }
             }
+        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+            android.util.Log.w("Snowfall", "Audio output unavailable", e);
         } finally {
-            try {
-                track.pause();
-                track.flush();
-                track.release();
-            } catch (Throwable ignored) {}
+            if (track != null) track.release();
         }
     }
 
@@ -372,6 +362,10 @@ public final class HolidayAudioEngine {
                     if (!vc.active) continue;
                     vc.ageSec += dt;
                     float sample = renderVoiceSample(vc, opt.musicStyle, dt);
+                    if (vc.fadeSamples > 0) {
+                        sample *= vc.fadeSamples / (float) FADE_SAMPLES;
+                        if (--vc.fadeSamples == 0) vc.active = false;
+                    }
                     dryL += sample * vc.panL;
                     dryR += sample * vc.panR;
                 }
@@ -395,11 +389,13 @@ public final class HolidayAudioEngine {
 
                 // Stochastic wood snaps & pops
                 if (popEnv1 < 0.001f && nextRand01() < 0.00042f * (0.6f + opt.fireCrackle * 0.35f)) {
+                    popPhase1 = 0f;
                     popEnv1 = 0.45f + 0.55f * nextRand01();
                     popFreq1 = 520f + 1650f * nextRand01();
                     popPan1 = 0.2f + 0.6f * nextRand01();
                 }
                 if (popEnv2 < 0.001f && nextRand01() < 0.00028f * (0.6f + opt.fireCrackle * 0.35f)) {
+                    popPhase2 = 0f;
                     popEnv2 = 0.35f + 0.50f * nextRand01();
                     popFreq2 = 1100f + 1900f * nextRand01();
                     popPan2 = 0.15f + 0.7f * nextRand01();
@@ -462,6 +458,13 @@ public final class HolidayAudioEngine {
     }
 
     private void handleTrackSelection(SnowfallPrefs.State opt) {
+        if (opt.musicStyle != lastMusicStyle) {
+            if (lastMusicStyle == 3 || opt.musicStyle == 3) {
+                fadePreviousVoices();
+                droneTimer = 0;
+            }
+            lastMusicStyle = opt.musicStyle;
+        }
         if (opt.skipTrackSeq != lastSkipSeq) {
             lastSkipSeq = opt.skipTrackSeq;
             currentCarolIdx = (currentCarolIdx + 1) % carols.length;
@@ -486,7 +489,16 @@ public final class HolidayAudioEngine {
         resetCarolCursor(true);
     }
 
+    private static final int FADE_SAMPLES = SAMPLE_RATE / 40;
+
+    private void fadePreviousVoices() {
+        for (Voice voice : voices) {
+            if (voice.active && voice.fadeSamples == 0) voice.fadeSamples = FADE_SAMPLES;
+        }
+    }
+
     private void resetCarolCursor(boolean notify) {
+        if (lastMusicStyle != 3) fadePreviousVoices();
         currentBeat = -0.5;
         nextEventIdx = 0;
         TrackListener l = trackListener;
@@ -511,6 +523,7 @@ public final class HolidayAudioEngine {
         if (slot < 0) slot = 0;
         Voice v = voices[slot];
         v.active = true;
+        v.fadeSamples = 0;
         v.isPad = isPad;
         v.freq = 440.0 * Math.pow(2.0, (midiNote - 69) / 12.0);
         v.velocity = velocity;
@@ -623,9 +636,9 @@ public final class HolidayAudioEngine {
         return (whiteNoise() + 1.0f) * 0.5f;
     }
 
-    private static float softClip(float x) {
-        if (x > 1.25f) return 0.92f;
-        if (x < -1.25f) return -0.92f;
+    static float softClip(float x) {
+        // Limit the cubic at its extrema, where its slope reaches zero.
+        x = clampF(x, -1.3245324f, 1.3245324f);
         return x - (x * x * x) * 0.19f;
     }
 

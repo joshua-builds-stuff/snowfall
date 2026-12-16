@@ -109,6 +109,11 @@ public final class SnowSimulation {
 
     // Scratch bulb struct (r, g, b, power)
     private final float[] bulbScratch = new float[4];
+    private final double[] outdoorRect = new double[4];
+    // Light evaluation can run on different GL threads for the app and the dream.
+    // Keep a separate blend buffer for each layer of the Grand tour.
+    private static final ThreadLocal<float[]> TOUR_BLEND = ThreadLocal.withInitial(() -> new float[4]);
+    private static final ThreadLocal<float[]> COLOR_BLEND = ThreadLocal.withInitial(() -> new float[4]);
 
     public SnowSimulation(double width, double height, long seed) {
         this.rngState = seed ^ 0x9e3779b97f4a7c15L;
@@ -254,7 +259,7 @@ public final class SnowSimulation {
             return;
         }
 
-        double[] rect = new double[4];
+        double[] rect = outdoorRect;
         getOutdoorRect(opt.scene, rect);
         double rw = Math.max(40.0, rect[2] - rect[0]);
         double rh = Math.max(40.0, rect[3] - rect[1]);
@@ -263,7 +268,7 @@ public final class SnowSimulation {
         age = Math.min(150.0, age + dt * factor);
 
         int maxCap = intensity == 7 ? 3200 : 2200;
-        // Balanced density for 60fps on Chromecast / TV GPUs
+        // Bound the per-frame cost on Chromecast and TV GPUs.
         int target = (int) clamp(rw * rh * factor / 1350.0, 24.0, maxCap);
         if (opt.potato) {
             target = Math.max(16, Math.min(intensity == 7 ? 650 : 360, target / 3));
@@ -288,6 +293,7 @@ public final class SnowSimulation {
         double breeze = 9.0
             + 13.0 * Math.sin(time * 0.23 + windPhase)
             + 5.0 * Math.sin(time * 0.61);
+        double gust = 0.5 + 0.5 * Math.sin(time * 2.15 + windPhase + 0.9 * Math.sin(0.73 * time));
         double squall = 0.5 + 0.5 * Math.sin(time * 1.31 + windPhase + 0.7 * Math.sin(0.48 * time));
         double cellWidth = rw / (2.0 * Math.max(1.0, Math.round(rw / (2.0 * rh))));
         double cellHeight = rh / Math.max(1.0, Math.round(rh / cellWidth));
@@ -329,7 +335,6 @@ public final class SnowSimulation {
                 case 7: { // INSANE whiteout!
                     double band1 = 0.5 + 0.5 * Math.sin(fy[i] / 85.0 - time * 2.8 + windPhase);
                     double band2 = 0.5 + 0.5 * Math.cos(fy[i] / 42.0 + time * 3.7 - windPhase * 1.3);
-                    double gust = 0.5 + 0.5 * Math.sin(time * 2.15 + windPhase + 0.9 * Math.sin(0.73 * time));
                     double eddy = Math.sin(fx[i] * 0.013 + time * 2.9 + ph);
                     vx += (260.0 + 520.0 * gust + 210.0 * band1 + 110.0 * band2) * (0.48 + 0.92 * z);
                     vy = vy * (2.05 + 1.15 * band1) + 45.0 * eddy * (0.3 + z);
@@ -496,15 +501,11 @@ public final class SnowSimulation {
                 double tt = mod(Math.max(0.0, t), 84.0);
                 int k = (int) (tt / 6.0);
                 double local = tt - 6.0 * k;
-                float[] a = new float[4];
-                lightScene(TOUR_ORDER[k % TOUR_ORDER.length], index, distance, local + 2.0, a);
-                if (local <= 4.0) {
-                    System.arraycopy(a, 0, out4, 0, 4);
-                    return;
-                }
-                float[] b = new float[4];
+                lightScene(TOUR_ORDER[k % TOUR_ORDER.length], index, distance, local + 2.0, out4);
+                if (local <= 4.0) return;
+                float[] b = TOUR_BLEND.get();
                 lightScene(TOUR_ORDER[(k + 1) % TOUR_ORDER.length], index, distance, local - 4.0, b);
-                dissolve(a, b, (local - 4.0) * 0.5, out4);
+                dissolve(out4, b, (local - 4.0) * 0.5, out4);
                 break;
             }
             case 11: { // Cyberfrost
@@ -531,8 +532,8 @@ public final class SnowSimulation {
             case 13: { // Fire & ice
                 double w1 = wave(distance / 18.0 - t * 0.72);
                 double w2 = wave(distance / 14.0 + t * 0.54);
-                float[] fire = new float[4];
-                float[] ice = new float[4];
+                float[] fire = out4;
+                float[] ice = COLOR_BLEND.get();
                 lerpHex(0xff3b14, 0xffcc44, (float) w1, 1f, fire);
                 lerpHex(0x1e78ff, 0x9cf6ff, (float) w2, 1f, ice);
                 float mixT = (float) wave(index / 16.0 + t * 0.28);
@@ -565,8 +566,9 @@ public final class SnowSimulation {
                 double pos = mod(index / 28.0 - t * 0.55, 1.0);
                 double rise = clamp(pos / 0.16, 0.0, 1.0);
                 double sr = rise * rise * (3.0 - 2.0 * rise);
-                double tail = sr * Math.exp(-pos * 5.0);
-                double head = sr * Math.exp(-pos * 12.0);
+                double decay = Math.max(0.0, pos - 0.16);
+                double tail = sr * Math.exp(-decay * 5.5);
+                double head = sr * Math.exp(-decay * 12.0);
                 lerpHex(0x7a5cff, 0x4ecbff, (float) (tail * 0.85), (float) (0.12 + 0.88 * tail), out4);
                 float hr = (0xfff7d6 >> 16 & 255) / 255f;
                 float hg = (0xfff7d6 >> 8 & 255) / 255f;
@@ -580,15 +582,12 @@ public final class SnowSimulation {
             default: { // Classic show
                 double tt = mod(t, 24.0);
                 int scene = (int) (tt / 6.0);
-                float[] a = new float[4];
-                classicPattern(scene, index, distance, tt, a);
+                classicPattern(scene, index, distance, tt, out4);
                 double fade = tt - 6.0 * scene - 5.0;
-                if (fade <= 0.0) {
-                    System.arraycopy(a, 0, out4, 0, 4);
-                } else {
-                    float[] b = new float[4];
+                if (fade > 0.0) {
+                    float[] b = COLOR_BLEND.get();
                     classicPattern((scene + 1) % 4, index, distance, tt, b);
-                    dissolve(a, b, fade, out4);
+                    dissolve(out4, b, fade, out4);
                 }
                 break;
             }
@@ -602,7 +601,7 @@ public final class SnowSimulation {
      * 3) Rising hearth ember sparks when fireplace is active
      */
     public void emitOutdoorPrimitives(PrimBuffer out, SnowfallPrefs.State opt) {
-        double[] rect = new double[4];
+        double[] rect = outdoorRect;
         getOutdoorRect(opt.scene, rect);
         double ox = rect[0];
         double oy = rect[1];
@@ -623,6 +622,7 @@ public final class SnowSimulation {
 
         // 3. Weather flakes
         if (opt.weather < 8) {
+            if (opt.weather == 7 && !opt.potato) emitMist(out, ox, oy, rw, rh);
             emitWeather(out, ox, oy, opt.weather, opt.potato);
         }
     }
@@ -809,6 +809,20 @@ public final class SnowSimulation {
         }
     }
 
+    // Keep mist separate from falling flakes so it never blinks out on landing.
+    private void emitMist(PrimBuffer out, double ox, double oy, double rw, double rh) {
+        int count = (int) clamp(rw * rh / 40_000.0, 5.0, 48.0);
+        for (int i = 0; i < count; i++) {
+            double z = mod(i * 0.618034, 1.0);
+            double phase = i * 2.4 + windPhase;
+            double x = mod(i * 743.0 + time * (170.0 + 240.0 * z), rw + 320.0) - 160.0;
+            double y = rh * (mod(i * 0.381966 + 0.2, 1.0) + 0.05 * Math.sin(phase + time * 0.7));
+            float r = (float) (34.0 + z * 30.0);
+            out.oval((float) (ox + x), (float) (oy + y), r * 1.45f, r * 0.72f,
+                    0xeef7ff, (float) (0.085 + 0.065 * z), r * 0.9f);
+        }
+    }
+
     private void emitWeather(PrimBuffer out, double ox, double oy, int intensity, boolean potato) {
         for (int i = 0; i < flakeCount; i++) {
             float x = (float) (ox + fx[i]);
@@ -873,10 +887,6 @@ public final class SnowSimulation {
                     out.capsule(x - dx, y - dy, x, y, (float) (0.85 + 1.85 * z), 0xdaf0ff, (float) (0.28 + 0.48 * z));
                     float r = (float) (0.75 + 1.65 * z * z);
                     out.oval(x, y, r, r, 0xffffff, (float) (0.55 + 0.45 * z), 1.4f);
-                    if (!potato && (((int) (ph * 100.0)) % 7 == 0)) {
-                        float fogR = (float) (28.0 + 52.0 * z);
-                        out.oval(x, y, fogR * 1.65f, fogR * 0.80f, 0xf2f8ff, (float) (0.075 + 0.095 * z), fogR);
-                    }
                     break;
                 }
                 default: {

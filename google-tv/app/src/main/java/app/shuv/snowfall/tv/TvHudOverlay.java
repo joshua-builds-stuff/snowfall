@@ -61,6 +61,7 @@ public final class TvHudOverlay extends View {
     private final Runnable tickRunnable = new Runnable() {
         @Override
         public void run() {
+            if (!isAttachedToWindow()) return;
             long now = SystemClock.uptimeMillis();
             if (drawerOpen && now - drawerLastInputMs > DRAWER_AUTO_HIDE_MS) {
                 drawerOpen = false;
@@ -108,7 +109,7 @@ public final class TvHudOverlay extends View {
 
     @Override
     protected void onDetachedFromWindow() {
-        handler.removeCallbacks(tickRunnable);
+        handler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
 
@@ -130,20 +131,41 @@ public final class TvHudOverlay extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
-            if (dreamMode && onDismissDream != null) {
-                onDismissDream.run();
-                return true;
-            }
-            drawerOpen = !drawerOpen;
-            drawerLastInputMs = SystemClock.uptimeMillis();
-            wakeTicker();
-            return true;
-        }
+        if (event.getAction() == MotionEvent.ACTION_UP) performClick();
         return true;
     }
 
+    @Override
+    public boolean performClick() {
+        super.performClick();
+        if (dreamMode && onDismissDream != null) {
+            onDismissDream.run();
+            return true;
+        }
+        drawerOpen = !drawerOpen;
+        drawerLastInputMs = SystemClock.uptimeMillis();
+        wakeTicker();
+        return true;
+    }
+
+    static boolean isVolumeKey(int key) {
+        return key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN
+                || key == KeyEvent.KEYCODE_VOLUME_MUTE;
+    }
+
+    static boolean ignoreRepeat(int key, boolean drawer, int row) {
+        return switch (key) {
+            case KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT -> true;
+            case KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    drawer && (row == 0 || row == 6 || (row >= 11 && row != 18));
+            default -> false;
+        };
+    }
+
     public boolean handleKeyDown(int keyCode, KeyEvent event) {
+        if (isVolumeKey(keyCode)) return false;
         if (dreamMode) {
             if (SystemClock.uptimeMillis() - launchedAtMs > 350L && onDismissDream != null) {
                 onDismissDream.run();
@@ -151,10 +173,15 @@ public final class TvHudOverlay extends View {
             return true;
         }
 
+        // A held OK must not apply a preset after opening the drawer.
+        if (event.getRepeatCount() > 0 && ignoreRepeat(keyCode, drawerOpen, selectedRow)) return true;
+
         // Media Play/Pause always controls Christmas music
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
             if (audio != null) {
-                boolean playing = audio.toggleMediaPlayPause();
+                boolean playing = keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+                        || (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && audio.isMusicPausedByMediaKey());
+                audio.setMusicPaused(!playing);
                 showToast(
                     playing ? "♪  Christmas Music Resumed" : "Christmas Music Paused",
                     playing ? audio.currentCarolTitle() : "Press Play/Pause to resume"
@@ -247,9 +274,10 @@ public final class TvHudOverlay extends View {
     }
 
     private void adjustRow(int row, int delta, boolean isCenterClick) {
+        if (audio != null && (row == 0 || (row >= 4 && row <= 7))) audio.setMusicPaused(false);
         switch (row) {
             case 0:
-                currentVibeIdx = (currentVibeIdx + delta + SnowfallPrefs.VIBE_PRESET_NAMES.length) % SnowfallPrefs.VIBE_PRESET_NAMES.length;
+                if (!isCenterClick) currentVibeIdx = (currentVibeIdx + delta + SnowfallPrefs.VIBE_PRESET_NAMES.length) % SnowfallPrefs.VIBE_PRESET_NAMES.length;
                 prefs.applyVibePreset(currentVibeIdx);
                 showToast("Preset: " + SnowfallPrefs.VIBE_PRESET_NAMES[currentVibeIdx], "Applied cozy vibe");
                 break;
@@ -464,9 +492,11 @@ public final class TvHudOverlay extends View {
         canvas.drawText("Snowfall  ·  Fireside TV", padX, y, textPaint);
 
         y += 18f * dp;
-        String nowPlaying = (audio != null && s.musicStyle < 3 && s.musicVolume > 0 && !audio.isMusicPausedByMediaKey())
-            ? ("♪ " + audio.currentCarolTitle())
-            : (s.musicStyle == 3 ? "♪ Winter Aurora Drone" : "◀ ▶ Adjust   ·   OK Toggle   ·   Back Hide");
+        String nowPlaying = "◀ ▶ Adjust   ·   OK Select   ·   Back Hide";
+        if (audio != null && s.musicStyle < 4 && s.musicVolume > 0) {
+            if (audio.isMusicPausedByMediaKey()) nowPlaying = "Paused   ·   Adjust music to resume";
+            else nowPlaying = s.musicStyle == 3 ? "♪ Winter Aurora Drone" : "♪ " + audio.currentCarolTitle();
+        }
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         textPaint.setTextSize(11.5f * dp);
         textPaint.setColor(0xd8ffd896);
@@ -591,7 +621,7 @@ public final class TvHudOverlay extends View {
             case 16: return s.characters ? "On" : "Off";
             case 17: return "Clear Now";
             case 18: return SnowfallPrefs.CLOCK_NAMES[s.clockMode];
-            case 19: return s.potato ? "On (16 fps)" : "Off (60 fps)";
+            case 19: return s.potato ? "On (reduced effects)" : "Off";
             default: return "";
         }
     }

@@ -5,6 +5,10 @@ import { world_to_camera_view } from 'bpy_extras.object_utils';
 const D = bpy.data;
 const C = bpy.context;
 
+// Resolve the output before resetting Blender's current file.
+const outputDir = bpy.path.abspath('//');
+if (!outputDir) throw new Error('Start from a saved scratch file in the desired output folder.');
+
 await ba.session.reset({ width: 1920, height: 1080, fps: 24 });
 
 const scene = C.scene;
@@ -673,11 +677,11 @@ const fbTL = projTopLeft([fbL, -0.18, fbTopZ + 0.08]);
 const fbBR = projTopLeft([fbR, -0.18, hearthZ]);
 const bulbsUv = bulbWorldCoords.map(projTopLeft).filter(([u, v]) => u >= 0.01 && u <= 0.99 && v >= 0.01 && v <= 0.99);
 
-await ba.session.save({ path: '/home/shuv/repos/snowfall/google-tv/blender/yule_room.blend' });
+await ba.session.save({ path: outputDir + 'yule_room.blend' });
 
 // Render Pass A: Base Ambient + Moonlight + Candles (Fire GI = 0)
 await ba.render.frame({
-  path: '/home/shuv/repos/snowfall/google-tv/blender/renders/scene0_base.png',
+  path: outputDir + 'renders/scene0_base.png',
   engine: 'CYCLES',
   device: 'GPU',
   samples: 144,
@@ -697,7 +701,7 @@ fireMainData.energy = 240.0;
 fireCoreData.energy = 175.0;
 
 await ba.render.frame({
-  path: '/home/shuv/repos/snowfall/google-tv/blender/renders/scene0_fire_gi.png',
+  path: outputDir + 'renders/scene0_fire_gi.png',
   engine: 'CYCLES',
   device: 'GPU',
   samples: 144,

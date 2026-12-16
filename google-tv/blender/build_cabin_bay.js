@@ -5,6 +5,10 @@ import { world_to_camera_view } from 'bpy_extras.object_utils';
 const D = bpy.data;
 const C = bpy.context;
 
+// Resolve the output before resetting Blender's current file.
+const outputDir = bpy.path.abspath('//');
+if (!outputDir) throw new Error('Start from a saved scratch file in the desired output folder.');
+
 await ba.session.reset({ width: 1920, height: 1080, fps: 24 });
 
 const scene = C.scene;
@@ -319,10 +323,10 @@ const fbTL = projTopLeft([fbL, -0.30, fbTopZ + 0.05]);
 const fbBR = projTopLeft([fbR, -0.30, baseZ]);
 const bulbsUv = bulbsWorld.map(projTopLeft);
 
-await ba.session.save({ path: '/home/shuv/repos/snowfall/google-tv/blender/cabin_bay.blend' });
+await ba.session.save({ path: outputDir + 'cabin_bay.blend' });
 
 await ba.render.frame({
-  path: '/home/shuv/repos/snowfall/google-tv/blender/renders/scene1_bay_base.png',
+  path: outputDir + 'renders/scene1_bay_base.png',
   engine: 'CYCLES',
   device: 'GPU',
   samples: 128,
@@ -340,7 +344,7 @@ fireAData.energy = 190.0;
 firePData.energy = 135.0;
 
 await ba.render.frame({
-  path: '/home/shuv/repos/snowfall/google-tv/blender/renders/scene1_bay_fire_gi.png',
+  path: outputDir + 'renders/scene1_bay_fire_gi.png',
   engine: 'CYCLES',
   device: 'GPU',
   samples: 128,

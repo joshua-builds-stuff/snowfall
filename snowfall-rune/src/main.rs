@@ -123,13 +123,11 @@ fn load_options() -> Options {
     let Some(path) = settings_path() else {
         return Options::default();
     };
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = fs::read_to_string(&path) else {
         return Options::default();
     };
-    match text.trim().parse::<i32>() {
-        Ok(v) => Options::unpack(v),
-        Err(_) => Options::default(),
-    }
+    let extra = fs::read_to_string(path.with_file_name("rune-presets")).ok();
+    Options::from_settings(&text, extra.as_deref())
 }
 
 fn save_options(opt: Options) {
@@ -137,7 +135,15 @@ fn save_options(opt: Options) {
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
     }
-    let _ = fs::write(path, format!("{}\n", opt.pack()));
+    let base = opt.standard();
+    if fs::write(&path, format!("{}\n", base.pack())).is_ok() {
+        let extra = path.with_file_name("rune-presets");
+        if opt != base {
+            let _ = fs::write(extra, format!("{}\n", opt.pack()));
+        } else {
+            let _ = fs::remove_file(extra);
+        }
+    }
 }
 
 fn status_running() -> bool {

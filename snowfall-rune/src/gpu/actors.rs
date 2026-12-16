@@ -737,6 +737,26 @@ mod tests {
     }
 
     #[test]
+    fn extended_tricks_render_across_the_whole_flight() {
+        let mut storm = Storm::new(1920.0, 1080.0, 42);
+        storm.send_sleigh();
+        let opt = Options {
+            characters: false,
+            ..Options::default()
+        };
+        for trick in [5, 6] {
+            storm.trick = trick;
+            for seed in [0.0, 0.5, 1.0] {
+                storm.trick_seed = seed;
+                for progress in [0.001, 0.25, 0.5, 0.75, 0.999] {
+                    storm.time = storm.visit + 18.0 * progress;
+                    assert!(!render(&storm, opt).is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn loop_returns_to_entry_point() {
         let storm = Storm::new(640.0, 360.0, 42);
         let route = Route::new(&storm, 4);

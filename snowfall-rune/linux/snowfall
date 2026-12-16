@@ -83,20 +83,24 @@ fi
 
 if [ "$action" = menu ]; then
     cfg=${XDG_CONFIG_HOME:-${HOME:-}/.config}/snowfall/settings
+    # Read Standard's fallback first, then accept a matching Rune extension.
+    valid_setting() {
+        case "$1" in ''|*[!0-9]*|0?*|?????*) return 1 ;; esac
+        [ "$1" -lt 8192 ]
+    }
     v=29
-    if [ -r "$cfg" ] && read -r raw <"$cfg"; then
-        case "$raw" in
-            ''|*[!0-9]*) ;;
-            *)
-                if [ "$raw" -ge 0 ] && [ "$raw" -lt 8192 ]; then
-                    w=$(( (raw & 3) | ((raw >> 7) & 4) ))
-                    l=$(( (raw >> 5) & 15 ))
-                    if [ "$w" -lt 8 ] && [ "$l" -lt 16 ]; then
-                        v=$raw
-                    fi
-                fi
-                ;;
-        esac
+    if [ -r "$cfg" ]; then
+        read -r raw <"$cfg" || :
+        extra=${cfg%/*}/rune-presets
+        if valid_setting "$raw"; then
+            v=$raw
+            if [ -r "$extra" ] && read -r full <"$extra" && valid_setting "$full"; then
+                fallback=$full
+                if [ $((full & 515)) -eq 515 ]; then fallback=$((fallback - 512)); fi
+                if [ $(((full >> 5) & 15)) -gt 10 ]; then fallback=$(((fallback & ~480) | 320)); fi
+                if [ "$fallback" -eq "$raw" ]; then v=$full; fi
+            fi
+        fi
     fi
     weather=$(( (v & 3) | ((v >> 7) & 4) ))
     lights=$(( (v >> 5) & 15 ))

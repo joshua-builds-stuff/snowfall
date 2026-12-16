@@ -260,13 +260,11 @@ public final class SnowfallPrefs {
     public synchronized State stepScene(int delta) {
         State s = state;
         int next = wrap(s.scene + delta, SCENE_NAMES.length);
-        // Automatically enable cozy fire crackle when switching to a hearth scene if it was off
-        int crackle = s.fireCrackle;
         State u = new State(
             next, s.fireLevel, s.weather, s.lights,
             s.garland, s.sleigh, s.tricks, s.characters,
             s.clockMode, s.potato, s.musicStyle, s.carolSelection,
-            s.musicVolume, crackle, s.windAmbience,
+            s.musicVolume, s.fireCrackle, s.windAmbience,
             s.clearSeq, s.santaSeq, s.partySeq, s.skipTrackSeq
         );
         persist(u);

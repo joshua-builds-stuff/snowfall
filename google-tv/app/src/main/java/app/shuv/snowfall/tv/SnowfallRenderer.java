@@ -13,7 +13,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * 60-FPS Hybrid Cycles-Raytraced 3D PBR + Real-Time OpenGL ES 3.0 Renderer for Snowfall Google TV.
+ * Hybrid Cycles-Raytraced 3D PBR + Real-Time OpenGL ES 3.0 Renderer for Snowfall Google TV.
  */
 public final class SnowfallRenderer implements GLSurfaceView.Renderer {
 
@@ -28,6 +28,7 @@ public final class SnowfallRenderer implements GLSurfaceView.Renderer {
     private final PrimBuffer foregroundPrims = new PrimBuffer(1024);
     private final PrimBuffer staticGarlandPrims = new PrimBuffer(4096);
 
+    private final double[] outRect = new double[4];
     private int vpWidth = 1920;
     private int vpHeight = 1080;
     private float logicalW = 960.0f;
@@ -226,13 +227,14 @@ public final class SnowfallRenderer implements GLSurfaceView.Renderer {
             cachedGarlandW = Math.round(logicalW);
         }
 
-        float t = (float) sim.time;
+        float t = GlShaders.shaderSeconds(sim.time);
 
         // ---------------------------------------------------------------------
         // Pass 1: Live 4-Curtain Aurora Sky & Cycles 3D Alpine Mountain Valley
         // ---------------------------------------------------------------------
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
         GLES30.glDisable(GLES30.GL_BLEND);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
         GLES30.glUseProgram(outdoorBgProg);
         GLES30.glUniform2f(uOutSize, vpWidth, vpHeight);
         GLES30.glUniform1f(uOutTime, t);
@@ -251,7 +253,6 @@ public final class SnowfallRenderer implements GLSurfaceView.Renderer {
         // Pass 2: Outdoor Snowflakes, Santa + 6 Tricks, Parade & Snowdrift
         //         (Scissor-clipped to window in Scenes 0 & 1 so they stay outside!)
         // ---------------------------------------------------------------------
-        double[] outRect = new double[4];
         sim.getOutdoorRect(opt.scene, outRect);
         if (opt.scene == 0 || opt.scene == 1) {
             int sx = Math.max(0, (int) Math.floor(outRect[0] * pixelScale));
@@ -309,7 +310,7 @@ public final class SnowfallRenderer implements GLSurfaceView.Renderer {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
 
             // -----------------------------------------------------------------
-            // Pass 4: 60-FPS Curling Multi-Tongue Volumetric Flames over 3D Logs
+            // Pass 4: Curling Multi-Tongue Volumetric Flames over 3D Logs
             // -----------------------------------------------------------------
             GLES30.glUseProgram(fireQuadProg);
             if (opt.scene == 0) {

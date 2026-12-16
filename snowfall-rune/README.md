@@ -3,8 +3,8 @@
 **TL;DR** [Install the Rune GPU download](../README.md#start-on-omarchy) on a Wayland desktop with Vulkan. In the extracted `Snowfall-Rune` folder, run `./snowfall` for the overlay or `./snowfall screensaver` for fullscreen.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **1** · Updated 2026-12-16
-> Latest change: Separated packaged launcher commands from source builds.
+> Documents **v1.3.0** and unreleased changes · Doc revision **2** · Updated 2026-12-16
+> Latest change: Documented Whiteout, the extended light tour and shared settings.
 <!-- /wtfm:revision -->
 
 Snowfall Rune renders on the GPU with Rust,
@@ -12,15 +12,17 @@ Snowfall Rune renders on the GPU with Rust,
 host. It keeps the same preferences file and Linux control socket as
 the C++ Omarchy build.
 
+The v1.3.0 download includes seven weather styles, eleven light choices and four sleigh stunts. [Build from source](#build-and-run) for the additions below.
+
 ## What it does
 
 - Transparent, click-through Wayland layer-shell snow overlay on every
   display, with Hyprland window geometry for fullscreen hiding and snow
   ledges on exposed window tops.
 - GPU instanced rendering: cached evergreen boughs, volumetric Christmas
-  bulbs with bloom and glints, eleven light modes, seven weather styles,
+  bulbs with bloom and glints, sixteen light modes, eight weather styles,
   sculpted snowbanks, and Santa with his reindeer. Sleigh tricks include
-  barrel rolls, fire trails, present drops and loops. Winter visitors include
+  barrel rolls, fire trails, present drops, loops, a double corkscrew with a rainbow ribbon and a fireworks flight with gifts. Winter visitors include
   dancing penguins, a snowman and a raccoon carrying a gift.
 - Potato mode reduces flake counts and targets 12 frames per second.
 - Native fullscreen screensaver mode: arctic night sky with aurora,
@@ -52,6 +54,15 @@ that a one-second fullscreen saver restores the daemon after normal exit.
 
 ## Controls
 
+```mermaid
+flowchart LR
+    A[Launch Rune] --> B[Desktop overlay]
+    B -->|screensaver| C[Fullscreen scene]
+    C -->|Key or pointer input| B
+    B -->|menu| D[Choose lights, snow or visitors]
+    D --> B
+```
+
 Run these examples in the extracted folder. Use `./snowfall menu` to browse all commands. The [scene guide](../docs/usability.md) lists the lights, snow styles and characters. The [launcher reference](linux/README.txt) covers the other controls.
 
 ```sh
@@ -62,6 +73,10 @@ Run these examples in the extracted folder. Use `./snowfall menu` to browse all 
 ./snowfall resume
 ./snowfall quit
 ```
+
+In the source build, try `./snowfall insane` for Whiteout. Switch back with `./snowfall steady`. Use `cyber`, `peppermint`, `fireice`, `rave` or `meteor` for the new lights. The Grand tour cycles through 14 presets in 84 seconds. Potato mode skips the drifting mist.
+
+The shared settings file stays compatible with Standard and older Rune releases. They use Blizzard for Whiteout and Grand tour for a Rune-only light show, keeping other preferences such as Potato mode and disabled visitors. This build stores the original presets in `rune-presets` alongside `settings`. It ignores those extra presets if another edition changes the shared values.
 
 For a fullscreen scene, choose one of these commands.
 

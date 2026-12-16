@@ -3,6 +3,10 @@ import bpy from 'bpy';
 const D = bpy.data;
 const C = bpy.context;
 
+// Resolve the output before resetting Blender's current file.
+const outputDir = bpy.path.abspath('//');
+if (!outputDir) throw new Error('Start from a saved scratch file in the desired output folder.');
+
 await ba.session.reset({ width: 1920, height: 1080, fps: 24 });
 
 const scene = C.scene;
@@ -329,10 +333,10 @@ scene.collection.objects.link(auroraFill);
 auroraFill.location = [-3.0, 4.0, 12.0];
 auroraFill.rotation_euler = [0.35, 0.15, 0.0];
 
-await ba.session.save({ path: '/home/shuv/repos/snowfall/google-tv/blender/aurora_valley.blend' });
+await ba.session.save({ path: outputDir + 'aurora_valley.blend' });
 
 const r = await ba.render.frame({
-  path: '/home/shuv/repos/snowfall/google-tv/blender/renders/aurora_valley.png',
+  path: outputDir + 'renders/aurora_valley.png',
   engine: 'CYCLES',
   device: 'GPU',
   samples: 144,

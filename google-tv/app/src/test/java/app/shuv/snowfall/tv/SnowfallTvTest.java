@@ -45,6 +45,7 @@ public class SnowfallTvTest {
 
         for (int mode = 0; mode < 16; mode++) {
             boolean anyChange = false;
+            float peak = 0;
             for (int bulb = 0; bulb < 80; bulb += 7) {
                 SnowSimulation.christmasLight(bulb, 20, 40, 0.0, mode, prev);
                 int frames = (mode == 10) ? 84 * 30 : 8 * 30;
@@ -54,6 +55,7 @@ public class SnowfallTvTest {
                         assertFalse("NaN in light mode " + mode, Float.isNaN(next[c]));
                         assertTrue("Out of range in mode " + mode + ": " + next[c], next[c] >= 0f && next[c] <= 1f);
                     }
+                    peak = Math.max(peak, next[3]);
                     // Smoothness check (no harsh single-frame jumps)
                     assertTrue("Power jump in mode " + mode, Math.abs(next[3] - prev[3]) < 0.25f);
                     if (Math.abs(next[3] - prev[3]) > 1e-5f || Math.abs(next[0] - prev[0]) > 1e-5f) {
@@ -62,10 +64,27 @@ public class SnowfallTvTest {
                     System.arraycopy(next, 0, prev, 0, 4);
                 }
             }
+            if (mode == 15) assertTrue("Meteor heads need glint intensity", peak > 0.95f);
             if (mode != 2) {
                 assertTrue("Expected animation in light mode " + mode, anyChange);
             }
         }
+    }
+
+    @Test
+    public void mistBudgetIsBoundedAndPotatoSkipsIt() {
+        SnowSimulation sim = new SnowSimulation(3840.0, 2160.0, 42L);
+        PrimBuffer out = new PrimBuffer(4096);
+        SnowfallPrefs prefs = new SnowfallPrefs();
+        SnowfallPrefs.State full = prefs.applyVibePreset(4);
+        sim.step(0.033, full);
+        sim.emitOutdoorPrimitives(out, full);
+        assertEquals(48 + sim.activeFlakeCount() * 2, out.count());
+        out.clear();
+        SnowfallPrefs.State potato = prefs.togglePotato();
+        sim.step(0.033, potato);
+        sim.emitOutdoorPrimitives(out, potato);
+        assertEquals(sim.activeFlakeCount() * 2, out.count());
     }
 
     @Test

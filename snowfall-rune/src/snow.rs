@@ -88,7 +88,6 @@ pub const LIGHT_MODES: [(&str, &str); 16] = [
     ("meteor", "Meteor shower"),
 ];
 
-pub const WEATHER_COUNT: usize = WEATHER_MODES.len();
 pub const LIGHT_COUNT: usize = LIGHT_MODES.len();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,9 +137,6 @@ impl Options {
         }
         let intensity = ((v & 3) | ((v >> 7) & 4)) as u8;
         let lights = ((v >> 5) & 15) as u8;
-        if intensity as usize >= WEATHER_COUNT || lights as usize >= LIGHT_COUNT {
-            return Self::default();
-        }
         Self {
             intensity,
             ledges: (v & 4) != 0,
@@ -151,6 +147,36 @@ impl Options {
             characters: (v & 2048) == 0,
             potato: (v & 4096) != 0,
         }
+    }
+
+    // Both Standard and pre-whiteout Rune read the shared file as a single
+    // integer. Keep it compatible, including every opt-out, on every save.
+    pub fn standard(self) -> Self {
+        Self {
+            intensity: if self.intensity == 7 {
+                3
+            } else {
+                self.intensity
+            },
+            lights: self.lights.min(10),
+            ..self
+        }
+    }
+
+    pub fn from_settings(shared: &str, extra: Option<&str>) -> Self {
+        let Ok(base) = shared.trim().parse::<i32>() else {
+            return Self::default();
+        };
+        // Ignore stale Rune-only modes after another edition changes settings.
+        if let Some(full) = extra.and_then(|v| v.trim().parse::<i32>().ok())
+            && (0..8192).contains(&full)
+        {
+            let opt = Self::unpack(full);
+            if opt.standard().pack() == base {
+                return opt;
+            }
+        }
+        Self::unpack(base)
     }
 
     pub fn set_lights(&mut self, mode: u8) {
@@ -353,7 +379,7 @@ fn classic_bulb(index: i32, distance: f64, time: f64) -> Bulb {
     dissolve(a, pattern((scene + 1) % 4), fade)
 }
 
-/// One of the eleven light modes from `src/lights.hpp`. `mode` indexes `LIGHT_MODES`.
+/// Shared light modes from `src/lights.hpp` and the five Rune additions. `mode` indexes `LIGHT_MODES`.
 pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
     match mode {
         1 => {
@@ -489,11 +515,7 @@ pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
         12 => {
             // Peppermint swirl: 3-color candy-apple, mint, and snow barber-pole.
             let p = (index as f64 / 3.0 - t * 1.4).rem_euclid(3.0);
-            let palette = [
-                Rgb::hex(0xff143c),
-                Rgb::hex(0xfff8ee),
-                Rgb::hex(0x26f7a3),
-            ];
+            let palette = [Rgb::hex(0xff143c), Rgb::hex(0xfff8ee), Rgb::hex(0x26f7a3)];
             let k = p.floor() as usize % 3;
             let f = (p - p.floor()) as f32;
             let glint = wave(index as f64 * 0.381966 + t * 0.85);
@@ -512,7 +534,7 @@ pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
             let clash = (w1 * w2).sqrt() as f32;
             Bulb {
                 color: fire.lerp(ice, mix_t).lerp(Rgb::hex(0xffffff), clash * 0.35),
-                power: (0.28 + 0.72 * clash) as f32,
+                power: 0.28 + 0.72 * clash,
             }
         }
         14 => {
@@ -543,8 +565,10 @@ pub fn light_scene(mode: u8, index: i32, distance: f64, t: f64) -> Bulb {
             // Smooth rise over first 16% so the comet head glides smoothly at 30+ fps.
             let rise = (pos / 0.16).clamp(0.0, 1.0);
             let smooth_rise = rise * rise * (3.0 - 2.0 * rise);
-            let tail = smooth_rise * (-pos * 5.0).exp();
-            let head = smooth_rise * (-pos * 12.0).exp();
+            // Let the head light up before fading the tail.
+            let decay = (pos - 0.16).max(0.0);
+            let tail = smooth_rise * (-decay * 5.5).exp();
+            let head = smooth_rise * (-decay * 12.0).exp();
             let col = Rgb::hex(0x7a5cff)
                 .lerp(Rgb::hex(0x4ecbff), (tail * 0.85) as f32)
                 .lerp(Rgb::hex(0xfff7d6), head as f32);
@@ -752,7 +776,11 @@ impl Storm {
         }
         let w = self.width;
         let h = self.height;
-        let max_flakes = if opt.intensity == 7 { 11_000.0 } else { 5_500.0 };
+        let max_flakes = if opt.intensity == 7 {
+            11_000.0
+        } else {
+            5_500.0
+        };
         let mut count = (w * h * factor / 3800.0).clamp(20.0, max_flakes) as usize;
         if opt.potato {
             count = (count / 3).clamp(12, if opt.intensity == 7 { 650 } else { 360 });
@@ -785,6 +813,7 @@ impl Storm {
         let spin = 190.0_f64.min(0.9 * cell_width.min(cell_height)) * (0.3 + 0.7 * shake * shake);
         let t = self.time;
         let intensity = opt.intensity;
+        let gust = 0.5 + 0.5 * (t * 2.15 + self.wind_phase + 0.9 * (0.73 * t).sin()).sin();
         for f in &mut self.flakes {
             let last = f.y;
             let sway = (t * (0.7 + 0.5 * f.z) + f.phase).sin();
@@ -817,7 +846,6 @@ impl Storm {
                     // Insane whiteout: howling multi-band squalls + violent turbulence.
                     let band1 = 0.5 + 0.5 * (f.y / 85.0 - t * 2.8 + self.wind_phase).sin();
                     let band2 = 0.5 + 0.5 * (f.y / 42.0 + t * 3.7 - self.wind_phase * 1.3).cos();
-                    let gust = 0.5 + 0.5 * (t * 2.15 + self.wind_phase + 0.9 * (0.73 * t).sin()).sin();
                     let eddy = (f.x * 0.013 + t * 2.9 + f.phase).sin();
                     vx += (260.0 + 520.0 * gust + 210.0 * band1 + 110.0 * band2)
                         * (0.48 + 0.92 * f.z);
@@ -863,19 +891,23 @@ mod tests {
             let opt = Options::unpack(v);
             let weather = (v & 3) + if v & 512 != 0 { 4 } else { 0 };
             let lights = (v >> 5) & 15;
-            if weather < 8 && lights < 16 {
-                assert_eq!(opt.pack(), v);
-                assert_eq!(opt.intensity, weather as u8);
-                assert_eq!(opt.lights, lights as u8);
-                assert_eq!(opt.tricks, v & 1024 == 0);
-                assert_eq!(opt.characters, v & 2048 == 0);
-            } else {
-                assert_eq!(opt, Options::default());
-            }
+            assert_eq!(opt.pack(), v);
+            assert_eq!(opt.intensity, weather as u8);
+            assert_eq!(opt.lights, lights as u8);
+            assert_eq!(opt.tricks, v & 1024 == 0);
+            assert_eq!(opt.characters, v & 2048 == 0);
         }
         assert_eq!(Options::unpack(-1), Options::default());
         assert_eq!(Options::unpack(9999), Options::default());
         let mut opt = Options::default();
+        for (i, &(key, _)) in WEATHER_MODES.iter().enumerate() {
+            assert!(opt.select(key));
+            assert_eq!(opt.intensity as usize, i);
+        }
+        for (i, &(key, _)) in LIGHT_MODES.iter().enumerate() {
+            assert!(opt.select(key));
+            assert_eq!(opt.lights as usize, i);
+        }
         assert!(opt.select("twinkle"));
         assert_eq!(opt.lights, 1);
         assert!(opt.select("blizzard"));
@@ -892,6 +924,68 @@ mod tests {
         assert!(opt.select("meteor"));
         assert_eq!(opt.lights, 15);
         assert_eq!(Options::unpack(opt.pack()), opt);
+    }
+
+    #[test]
+    fn settings_preserve_standard_preferences() {
+        for packed in 0..8192 {
+            let opt = Options::unpack(packed);
+            let base = opt.standard().pack().to_string();
+            let extra = packed.to_string();
+            assert_eq!(Options::from_settings(&base, Some(&extra)), opt);
+            let legacy = Options::from_settings(&base, None);
+            assert!(legacy.intensity <= 6 && legacy.lights <= 10);
+            let flags = 4 | 8 | 16 | 1024 | 2048 | 4096;
+            assert_eq!(legacy.pack() & flags, packed & flags);
+            if opt.intensity != 7 && opt.lights <= 10 {
+                assert_eq!(legacy, opt);
+            }
+        }
+        assert_eq!(Options::from_settings("351\n", Some("1023\n")).pack(), 1023);
+        for invalid in ["1023", "8192", "abc", "-1", ""] {
+            assert_eq!(
+                Options::from_settings("29\n", Some(invalid)),
+                Options::default()
+            );
+        }
+    }
+
+    #[test]
+    fn whiteout_limits_and_wind_survive_resizing_and_mode_changes() {
+        let mut storm = Storm::new(3840.0, 2160.0, 81);
+        let mut opt = Options::default();
+        assert!(opt.select("insane"));
+        storm.step(0.033, opt);
+        assert_eq!(storm.flakes.len(), 11_000);
+        assert!(storm.flakes.iter().any(|f| f.vx > 500.0));
+        opt.potato = true;
+        storm.step(0.1, opt);
+        assert_eq!(storm.flakes.len(), 650);
+        storm.resize(9.0, 14.0);
+        for _ in 0..90 {
+            storm.step(0.1, opt);
+            for f in &storm.flakes {
+                assert!((0.0..storm.width).contains(&f.x));
+                assert!(f.y.is_finite() && f.vx.is_finite() && f.vy.is_finite());
+            }
+        }
+        storm.resize(3840.0, 2160.0);
+        assert!(opt.select("steady"));
+        storm.step(0.033, opt);
+        assert_eq!(storm.flakes.len(), 360);
+    }
+
+    #[test]
+    fn sleigh_visits_use_all_six_stunts_without_repeating() {
+        let mut storm = Storm::new(1920.0, 1080.0, 42);
+        let mut seen = [false; 6];
+        for _ in 0..96 {
+            let last = storm.trick;
+            storm.send_sleigh();
+            assert_ne!(last, storm.trick);
+            seen[storm.trick as usize - 1] = true;
+        }
+        assert!(seen.into_iter().all(|s| s));
     }
 
     #[test]
@@ -958,11 +1052,13 @@ mod tests {
         let at = |i: i32, t: f64, m: u8| christmas_light(i, 40, 80, t, m);
         for mode in 1..=15u8 {
             let mut changes = false;
+            let mut peak = 0.0_f32;
             for i in 0..160 {
                 let mut prev = at(i, 0.0, mode);
                 let frames = if mode == 10 { 84 * 30 } else { 10 * 30 };
                 for frame in 1..=frames {
                     let next = at(i, frame as f64 / 30.0, mode);
+                    peak = peak.max(next.power);
                     assert!((0.0..=1.0).contains(&next.power));
                     assert!((next.power - prev.power).abs() < 0.2);
                     for (a, b) in [
@@ -986,6 +1082,9 @@ mod tests {
                 }
             }
             assert_eq!(changes, mode != 2);
+            if mode == 15 {
+                assert!(peak > 0.95, "the meteor head must reach glint intensity");
+            }
         }
         const ORDER: [u8; 14] = [6, 3, 11, 7, 13, 9, 12, 2, 5, 15, 4, 8, 14, 1];
         for (k, &mode) in ORDER.iter().enumerate() {
@@ -1001,6 +1100,9 @@ mod tests {
                 let before = at(i, t as f64 - 1e-10, 10);
                 let after = at(i, t as f64, 10);
                 assert!((before.power - after.power).abs() < 1e-5);
+                assert!((before.color.0 - after.color.0).abs() < 1e-5);
+                assert!((before.color.1 - after.color.1).abs() < 1e-5);
+                assert!((before.color.2 - after.color.2).abs() < 1e-5);
             }
         }
         for i in [39, 119] {

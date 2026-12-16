@@ -15,13 +15,20 @@ layer-shell overlay in the background. No installer or root access.
     ./snowfall resume      Bring it back
     ./snowfall quit        Stop Snowfall
 
-Weather presets: flurries steady heavy blizzard powder diamond globe
+Weather presets: flurries steady heavy blizzard powder diamond globe insane
 Light presets: classic twinkle warm candy aurora cascade rainbow fireplace stars bells tour
+               cyber peppermint fireice rave meteor
 Other controls: santa lights garland ledges sleigh tricks characters potato clear party
+
+Try ./snowfall insane for Whiteout, or ./snowfall steady to return to normal.
+Grand tour cycles through 14 patterns. Santa can perform six stunts, including
+a rainbow corkscrew and a fireworks flight with gifts. Potato skips the mist.
 
 Use ./snowfall help for all commands. The background log is
 $XDG_RUNTIME_DIR/snowfall.log. Preferences are in
-~/.config/snowfall/settings and are shared with the C++ app.
+~/.config/snowfall/settings and are shared with the C++ app. Standard reads
+Whiteout as Blizzard and Rune-only lights as Grand tour. Saving changes
+in Standard replaces those Rune-only presets and keeps the other settings.
 
 The renderer uses wgpu through Rune, with one transparent click-through
 layer surface per display. On Hyprland it reads local window and monitor

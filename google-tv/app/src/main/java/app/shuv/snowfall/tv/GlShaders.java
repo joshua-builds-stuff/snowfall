@@ -2,12 +2,30 @@ package app.shuv.snowfall.tv;
 
 /**
  * High-speed OpenGL ES 3.0 (#version 300 es) shaders pairing Cycles-raytraced 3D PBR textures
- * with 60-FPS dynamic raytraced firelight GI flicker, additive curling multi-tongue Yule Log flames,
+ * with dynamic raytraced firelight GI flicker, additive curling multi-tongue Yule Log flames,
  * 4-curtain Northern Lights aurora, crystalline 6-arm snowflakes, and volumetric C9 Christmas bulbs.
  */
 public final class GlShaders {
 
     private GlShaders() {}
+
+    // Bound shader time so multi-hour sessions retain fine flame and sky detail.
+    private static final float PERIOD = 1800f;
+
+    static float shaderSeconds(double seconds) {
+        return (float) (seconds % PERIOD);
+    }
+
+    private static final String TIMED_MAIN = "const float period = " + PERIOD + ";\n" + """
+        void main() {
+            // Blend the end of a cycle into its beginning without a visible jump.
+            fragColor = sceneAt(uTime);
+            if (uTime > period - 2.0) {
+                float blend = smoothstep(period - 2.0, period, uTime);
+                fragColor = mix(fragColor, sceneAt(uTime - period), blend);
+            }
+        }
+        """;
 
     public static final String VS_FULLSCREEN = """
         #version 300 es
@@ -22,6 +40,8 @@ public final class GlShaders {
         """;
 
     private static final String SKY_COMMON = """
+        float square(float v) { return v * v; }
+
         float hash21(vec2 p) {
             vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
             q += dot(q, q.yzx + 33.33);
@@ -82,7 +102,7 @@ public final class GlShaders {
             } else {
                 float ax = uv.x * 3.8;
                 float w1 = sin(ax * 1.4 + t * 0.14) * 0.07 + sin(ax * 2.9 - t * 0.09) * 0.035;
-                float b1 = exp(-pow((uv.y - (0.24 + w1)) * 7.5, 2.0));
+                float b1 = exp(-square((uv.y - (0.24 + w1)) * 7.5));
                 float c1 = 0.55 + 0.45 * sin(uv.x * 22.0 + t * 0.32);
                 c += vec3(0.10, 0.72, 0.56) * b1 * c1 * 0.36 * (1.0 - smoothstep(0.08, 0.68, uv.y));
             }
@@ -131,16 +151,14 @@ public final class GlShaders {
         + "out vec4 fragColor;\n"
         + SKY_COMMON
         + """
-        void main() {
+        vec4 sceneAt(float t) {
             vec2 uv = vUv;
             float aspect = uSize.x / max(uSize.y, 1.0);
-            float t = uTime;
 
             if (uScene == 0) {
                 // Only evaluate outdoor sky + 3D valley inside the cabin window area!
                 if (uv.x < 0.630 || uv.x > 0.945 || uv.y < 0.120 || uv.y > 0.765) {
-                    fragColor = vec4(0.015, 0.008, 0.006, 1.0);
-                    return;
+                    return vec4(0.015, 0.008, 0.006, 1.0);
                 }
                 vec2 wUv = clamp((uv - vec2(0.640, 0.132)) / vec2(0.292, 0.620), 0.0, 1.0);
                 vec3 sky = renderNightSky(vec2(wUv.x, wUv.y * 0.82), 0.292 * aspect / 0.620, t, uSize.y * 0.62, true);
@@ -148,10 +166,13 @@ public final class GlShaders {
                 vec2 valUv = vec2(0.14 + wUv.x * 0.44, 0.06 + wUv.y * 0.78);
                 vec4 val = texture(uValley, valUv);
                 vec3 col = val.rgb + (1.0 - val.a) * sky;
-                fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                return;
+                return vec4(clamp(col, 0.0, 1.0), 1.0);
             }
 
+            // Fill the transparent seam under the hearth in the cabin texture.
+            if (uScene == 1 && uv.x < 0.26 && uv.y > 0.97) {
+                return vec4(0.015, 0.008, 0.006, 1.0);
+            }
             if (uScene == 1 || uScene == 2) {
                 vec3 sky = (uv.y < 0.62) ? renderNightSky(uv, aspect, t, uSize.y, true) : vec3(0.04, 0.09, 0.20);
                 // Gentle chimney smoke wisps rising from the 3D cabin chimney (around uv 0.788, 0.27)
@@ -160,7 +181,7 @@ public final class GlShaders {
                     if (h > 0.0) {
                         float driftX = 0.793 + h * 0.18 + 0.012 * sin(h * 26.0 - t * 1.3);
                         float width = 0.006 + h * 0.075;
-                        float smoke = exp(-pow((uv.x - driftX) / width, 2.0)) * smoothstep(0.0, 0.03, h) * exp(-h * 7.5);
+                        float smoke = exp(-square((uv.x - driftX) / width)) * smoothstep(0.0, 0.03, h) * exp(-h * 7.5);
                         float n = noise2(vec2(uv.x * 45.0 - t * 0.4, uv.y * 45.0 + t * 0.9));
                         sky += vec3(0.55, 0.66, 0.85) * smoke * (0.14 + 0.18 * n);
                     }
@@ -170,8 +191,7 @@ public final class GlShaders {
                 float hearthPulse = 0.05 * sin(t * 2.9) + 0.03 * sin(t * 6.1);
                 vec3 valRgb = val.rgb + vec3(1.0, 0.58, 0.16) * hearthPulse * smoothstep(0.25, 0.75, val.r - val.b);
                 vec3 col = valRgb + (1.0 - val.a) * sky;
-                fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                return;
+                return vec4(clamp(col, 0.0, 1.0), 1.0);
             }
 
             // Scene 3: Midnight Pine Skyline
@@ -182,12 +202,12 @@ public final class GlShaders {
             float treeShape = (1.0 - abs(fract(tx * 2.2) - 0.5) * 2.0) * treeH;
             float skyline = smoothstep(ridge - treeShape - 0.003, ridge - treeShape + 0.003, uv.y);
             c = mix(c, vec3(0.022, 0.048, 0.085), skyline * 0.88);
-            fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+            return vec4(clamp(c, 0.0, 1.0), 1.0);
         }
-        """;
+        """ + TIMED_MAIN;
 
     /**
-     * Pass 3: Cycles 3D Raytraced Interior Room + Real-Time 60-FPS Dynamic Firelight Global Illumination!
+     * Pass 3: Cycles 3D Raytraced Interior Room + Real-Time Dynamic Firelight Global Illumination!
      * Blends `uRoomBase + uFireGain * uRoomFireGi` with premultiplied alpha over the outdoor window!
      * Total GPU cost: 2 texture reads!
      */
@@ -214,7 +234,7 @@ public final class GlShaders {
         """;
 
     /**
-     * Pass 4: Crisp 60-FPS Multi-Tongue Curling Volumetric Flames anchored directly on the 3D Raytraced Yule Logs!
+     * Pass 4: Crisp Multi-Tongue Curling Volumetric Flames anchored directly on the 3D Raytraced Yule Logs!
      * Drawn ONLY on a tight quad over the firebox (`uFireRect`), so fragment cost is < 8% of screen pixels!
      */
     public static final String VS_FIRE_QUAD = """
@@ -239,6 +259,8 @@ public final class GlShaders {
         uniform float uTime;
         uniform float uFireLevel;
         out vec4 fragColor;
+
+        float square(float v) { return v * v; }
 
         float hash21(vec2 p) {
             vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -268,20 +290,19 @@ public final class GlShaders {
             return v;
         }
 
-        void main() {
-            float t = uTime;
+        vec4 sceneAt(float t) {
             vec2 p = vBoxUv; // x in [-1..1], y in [0..1]
 
             // Arch clip at top of firebox
             float archMaxY = 0.96 - 0.14 * p.x * p.x;
-            if (p.y > archMaxY || p.y < 0.02) discard;
+            if (p.y > archMaxY || p.y < 0.02) return vec4(0.0);
 
             // Pulsing glowing ember fissures between the 3D logs near the base (y: 0.04..0.26)
             vec3 glowRgb = vec3(0.0);
             float glowA = 0.0;
 
-            float emberZone = smoothstep(0.02, 0.13, p.y) * smoothstep(0.30, 0.10, p.y)
-                            * smoothstep(0.82, 0.20, abs(p.x));
+            float emberZone = smoothstep(0.02, 0.13, p.y) * (1.0 - smoothstep(0.10, 0.30, p.y))
+                            * (1.0 - smoothstep(0.20, 0.82, abs(p.x)));
             if (emberZone > 0.005) {
                 float en = fbm4(vec2(p.x * 9.0, p.y * 14.0 - t * 0.25));
                 float pulse = 0.72 + 0.28 * sin(t * 3.6 + en * 9.0);
@@ -301,9 +322,9 @@ public final class GlShaders {
                 float wx = p.x + warpX * (0.18 + 0.34 * p.y);
 
                 // Three distinct log flame plumes merging naturally
-                float plumes = 0.85 * exp(-pow((wx + 0.30) / 0.27, 2.0))
-                             + 1.08 * exp(-pow((wx - 0.02) / 0.32, 2.0))
-                             + 0.82 * exp(-pow((wx - 0.32) / 0.26, 2.0));
+                float plumes = 0.85 * exp(-square((wx + 0.30) / 0.27))
+                             + 1.08 * exp(-square((wx - 0.02) / 0.32))
+                             + 0.82 * exp(-square((wx - 0.32) / 0.26));
                 plumes = clamp(plumes, 0.0, 1.15);
 
                 float maxH = 0.14 + 0.78 * flameScale * plumes;
@@ -312,14 +333,14 @@ public final class GlShaders {
                 if (p.y > 0.12 && yn < 1.15) {
                     // Leave the front 3D charred Yule log silhouette dark & solid at the base,
                     // with separated dancing flame tongues licking up from behind & between the logs!
-                    float frontLogOcc = 1.0 - 0.82 * smoothstep(0.28, 0.15, p.y) * smoothstep(0.66, 0.42, abs(p.x));
+                    float frontLogOcc = 1.0 - 0.82 * (1.0 - smoothstep(0.15, 0.28, p.y)) * (1.0 - smoothstep(0.42, 0.66, abs(p.x)));
                     float baseFade = smoothstep(0.12, 0.24, p.y);
                     float n1 = fbm4(vec2(wx * 5.8, p.y * 5.0 - t * speed * 1.20));
                     float n2 = fbm4(vec2(wx * 11.5 - warpY * 1.6, p.y * 8.2 - t * speed * 1.65));
                     float wisps = pow(clamp(0.56 * n1 + 0.44 * n2, 0.0, 1.0), 1.32);
 
                     float profile = (1.0 - clamp(yn, 0.0, 1.08)) * plumes;
-                    float flameField = baseFade * frontLogOcc * (profile * 0.62 + wisps * 1.12 * smoothstep(1.12, 0.04, yn) * plumes);
+                    float flameField = baseFade * frontLogOcc * (profile * 0.62 + wisps * 1.12 * (1.0 - smoothstep(0.04, 1.12, yn)) * plumes);
 
                     float outerMask = smoothstep(0.36, 0.58, flameField);
                     float midMask   = smoothstep(0.54, 0.78, flameField);
@@ -338,10 +359,10 @@ public final class GlShaders {
                 }
             }
 
-            if (glowA <= 0.002 && dot(glowRgb, glowRgb) <= 0.0001) discard;
-            fragColor = vec4(clamp(glowRgb, 0.0, 1.0), clamp(glowA, 0.0, 0.90));
+            if (glowA <= 0.002 && dot(glowRgb, glowRgb) <= 0.0001) return vec4(0.0);
+            return vec4(clamp(glowRgb, 0.0, 1.0), clamp(glowA, 0.0, 0.90));
         }
-        """;
+        """ + TIMED_MAIN;
 
     /**
      * Instanced SDF Primitives:
@@ -366,25 +387,26 @@ public final class GlShaders {
         void main() {
             vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
             float kind = aP1.w;
-            vec2 mn;
-            vec2 mx;
+            vec2 pt;
             if (kind < 0.5) {
-                float pad = aP1.x + aP1.z + 1.5;
-                mn = min(aP0.xy, aP0.zw) - vec2(pad);
-                mx = max(aP0.xy, aP0.zw) + vec2(pad);
+                // Align the quad to the streak, including zero-length strokes.
+                vec2 delta = aP0.zw - aP0.xy;
+                float span = length(delta);
+                vec2 axis = span > 0.001 ? delta / span : vec2(1.0, 0.0);
+                vec2 normal = vec2(-axis.y, axis.x);
+                float pad = aP1.x + 0.5 * max(aP1.z, 0.65) + 0.75;
+                pt = mix(aP0.xy, aP0.zw, corner.x)
+                   + pad * (axis * (2.0 * corner.x - 1.0) + normal * (2.0 * corner.y - 1.0));
             } else if (kind < 1.5) {
                 float rx = max(aP1.x, 0.1);
                 float ry = max(aP1.y, 0.1);
                 vec2 ratio = vec2(max(1.0, rx / ry), max(1.0, ry / rx));
                 vec2 pad = vec2(rx, ry) * 1.35 + vec2(0.5 * aP1.z) * ratio + vec2(1.5);
-                mn = aP0.xy - pad;
-                mx = aP0.xy + pad;
+                pt = aP0.xy + (2.0 * corner - 1.0) * pad;
             } else {
                 float halo = max(aP0.z, max(aP1.x, aP1.y) + 8.0) + 2.0;
-                mn = aP0.xy - vec2(halo);
-                mx = aP0.xy + vec2(halo);
+                pt = aP0.xy + (2.0 * corner - 1.0) * halo;
             }
-            vec2 pt = mix(mn, mx, corner);
             vec2 ndc = (pt / uLogicalSize) * 2.0 - 1.0;
             gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
             vPt = pt;
@@ -439,7 +461,7 @@ public final class GlShaders {
                     vec2 q = vec2(cs * rel.x - sn * rel.y, sn * rel.x + cs * rel.y) / rx;
                     float r = length(q);
                     if (r > 1.35) discard;
-                    float ang = atan(q.y, q.x);
+                    float ang = r < 0.0001 ? 0.0 : atan(q.y, q.x);
                     // Fold into 60-degree wedge [-pi/6 .. +pi/6]
                     float sector = mod(ang + 0.5235988, 1.0471976) - 0.5235988;
                     vec2 w = vec2(r * cos(sector), abs(r * sin(sector)));
