@@ -1,10 +1,10 @@
 # Building and changing Snowfall
 
-**TL;DR** One C++17 engine draws the desktop overlay on all three platforms. The separate screensaver runs in a browser. Start in `src/snow.hpp` for motion and accumulation or `src/paint.hpp` for artwork. Run the build script for your OS to test the engine and build the app.
+**TL;DR** One C++17 engine draws the desktop overlay on all three platforms. The optional Rune build adds a GPU overlay and native Linux screensaver. The browser screensaver runs on all three platforms. Start in `src/snow.hpp` for motion and accumulation or `src/paint.hpp` for artwork. Run the build script for your OS to test the engine and build the app.
 
 <!-- wtfm:revision -->
-> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
-> Latest change: Measured renderer CPU cost and documented the WebGL2 and 2D paths.
+> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Distinguished the Rune renderer from the C++ overlay and recorded test coverage.
 <!-- /wtfm:revision -->
 
 ## From display to overlay
@@ -73,7 +73,7 @@ The Linux launcher uses the current Wayland session. Check `WAYLAND_DISPLAY` and
 
 ## Build, test and run
 
-Run the commands from the source root. Each build runs the shared engine tests first.
+Run the commands from the source root. Each C++ build runs the shared engine tests first.
 
 | System | Prerequisites | Build and check | Start |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Run the commands from the source root. Each build runs the shared engine tests f
 | macOS 14 or later | Xcode Command Line Tools and a graphical session | Run `./build-mac.sh` then `./test-mac.sh` | Open `dist/Snowfall.app` |
 | Omarchy Linux | C and C++17 compilers, pkgconf, Wayland client headers and scanner, wayland-protocols and nlohmann-json | Run `./build-linux.sh` | In `dist/Snowfall-Omarchy`, run `./snowfall` |
 
-The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher and one native binary. The [public archive](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0) bundles both ARM64 and x86-64.
+The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher and one native binary. Each [Linux download](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) bundles both ARM64 and x86-64.
 
 On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the same launcher commands as the C++ build.
 
@@ -89,9 +89,9 @@ On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a G
 
 Open `saver/index.html` with its three local scripts. **Start with GPU** requests WebGL2. The sky shader animates the aurora and stars. Two cached scenery textures move at different rates. A second pass draws the snow as point sprites. Canvas 2D draws the garland and sleigh on top. The GPU path follows browser animation frames with a 3840 × 2160 pixel budget. The actual frame rate depends on the system.
 
-Light mode caches a 2D landscape, caps the frame at 1,048,576 pixels and targets 12 fps. It also handles a failed WebGL start or lost context. The desktop overlay uses software rendering in both desktop modes.
+Light mode caches a 2D landscape, caps the frame at 1,048,576 pixels and targets 12 fps. It also handles a failed WebGL start or lost context. The standard desktop overlay uses software rendering. Rune uses the GPU, including in Potato mode.
 
-### Desktop benchmark
+### Desktop benchmark for v1.1.0
 
 The test drew a 1920 × 1080 scene with steady snow, mature bottom drifts and the classic light show. It excluded character visits, window queries and OS compositing. Each row shows the median CPU time across three runs of 15 simulated seconds on an Apple M5 Pro with optimized Clang builds.
 
@@ -104,6 +104,10 @@ The test drew a 1920 × 1080 scene with steady snow, mature bottom drifts and th
 The cache holds only thin strips at the top and sides. Potato mode draws one third of the usual flakes, with a minimum of 12 and a maximum of 360. It reduces the glow radius and keeps the selected effects running. Full desktop CPU use also includes presenting the pixel buffers.
 
 ## What was checked
+
+The [pre-release build](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49681420532) passed on Windows, macOS and both Linux architectures. Each Rune job passed 17 unit tests and a failed-start recovery test. The live Vulkan exit test requires an isolated compositor and a GPU. CI skipped it.
+
+The table and browser results below describe the earlier v1.1.0 tests.
 
 | Environment | Passed | Still needs a live check |
 | --- | --- | --- |

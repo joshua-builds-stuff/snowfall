@@ -1,15 +1,33 @@
 # Changelog
 
-**TL;DR** [Snowfall 1.1.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0) adds downloadable Windows and Mac builds, new desktop scenes and a separate offline screensaver.
+**TL;DR** [Snowfall 1.2.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) adds an optional Linux GPU overlay and native screensaver. The standard desktop apps and browser screensaver also get rendering and display fixes.
 
 <!-- wtfm:revision -->
-> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
-> Latest change: Recorded the 1.1.0 desktop and screensaver release.
+> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Recorded the 1.2.0 release and the new Linux GPU option.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
 
 _No notable changes._
+
+## [1.2.0] - 2026-12-16
+
+### Added
+
+- [Rune GPU](https://github.com/joshua-builds-stuff/snowfall/pull/4) for Wayland and Vulkan on ARM64 and x86-64. Run `./snowfall screensaver` for a fullscreen aurora with an optional clock and date.
+- A release workflow that builds five downloads and checks their SHA-256 digests.
+
+### Changed
+
+- The standard desktop apps reuse more rendering data. Compatible display changes preserve accumulated snow.
+- The Linux overlay handles high-DPI displays and windows that span monitors.
+- The browser screensaver reuses glow sprites and ignores brief pointer movement during fullscreen entry.
+
+### Fixed
+
+- **Send Santa now** and **Dance party now** resume a paused desktop overlay.
+- The Rune terminal menu runs the selected command when Walker is unavailable.
 
 ## [1.1.0] - 2026-12-15
 
