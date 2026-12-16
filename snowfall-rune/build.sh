@@ -7,8 +7,8 @@ case "$arch" in
     x86_64|amd64) arch=x86_64 ;;
     *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
 esac
-cargo test
-cargo build --release
+cargo test --locked
+cargo build --locked --release
 out=../dist/Snowfall-Rune
 mkdir -p "$out"
 target_dir=${CARGO_TARGET_DIR:-target}

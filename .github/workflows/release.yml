@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional existing tag name to publish/update a GitHub Release (leave empty for CI build only)'
+        description: 'To publish, run from a v* tag and enter that same tag here. Leave empty for CI only.'
         required: false
         default: ''
 
@@ -46,7 +46,7 @@ jobs:
 
   macos:
     name: macOS 14+ ARM64 (C++ Overlay)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -147,11 +147,13 @@ jobs:
           workspaces: snowfall-rune
 
       - name: Check launcher syntax
-        run: sh -n snowfall-rune/linux/snowfall
+        run: |
+          sh -n snowfall-rune/linux/snowfall
+          sh tests/rune-launcher.sh
 
       - name: Clippy check
         working-directory: snowfall-rune
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Build and test Rune GPU overlay
         run: ./snowfall-rune/build.sh
@@ -194,12 +196,10 @@ jobs:
           path: release/Snowfall-Screensaver.zip
           if-no-files-found: error
 
-  package-and-release:
-    name: Package & Publish Release
+  package:
+    name: Package release archives
     needs: [windows, macos, linux-cpp, linux-rune, screensaver]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -249,16 +249,38 @@ jobs:
           path: release/*
           if-no-files-found: error
 
+  publish:
+    name: Publish tagged build
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Require the selected version tag to match the build
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]]
+          [[ "$GITHUB_EVENT_NAME" == push || "$REQUESTED_TAG" == "$RELEASE_TAG" ]]
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: release
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
         run: |
+          (cd release && sha256sum -c SHA256SUMS)
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release/* --clobber
           else
-            gh release create "$RELEASE_TAG" release/* \
+            gh release create "$RELEASE_TAG" release/* --verify-tag \
               --title "Snowfall $RELEASE_TAG" \
               --generate-notes
           fi

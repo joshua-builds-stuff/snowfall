@@ -210,8 +210,8 @@ int main() {
         mc.dot(-1.7,-1.7,3,0xaabbcc,.7);
         mc.line(-3.5,-3.5,24.5,24.5,2.,0xddeeff,.8);
         for(auto p:mini) {
-            unsigned a=p>>24;
-            assert((p&255)<=a && ((p>>8)&255)<=a && ((p>>16)&255)<=a);
+            unsigned alpha=p>>24;
+            assert((p&255)<=alpha && ((p>>8)&255)<=alpha && ((p>>16)&255)<=alpha);
         }
     }
 

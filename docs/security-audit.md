@@ -24,7 +24,7 @@ The desktop app reads window geometry to place drifts. It keeps the window list 
 
 ## Scope and findings
 
-The scan checked 42 text files in the source tree for secret-like strings, repository policy, lockfiles and workflow configuration. It found no high- or medium-severity issues. There were no GitHub Actions workflows or package lockfiles to inspect. The scan did not include dependency advisory checks, a code audit or penetration testing.
+The v1.1.0 scan checked 42 text files in the source tree for secret-like strings, repository policy, lockfiles and workflow configuration. It found no high- or medium-severity issues. The release workflow and Rune lockfile were added after that scan. The scan did not include dependency advisory checks, a code audit or penetration testing.
 
 | Severity | Finding | Status / Precaution |
 | --- | --- | --- |

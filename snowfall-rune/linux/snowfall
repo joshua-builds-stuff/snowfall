@@ -29,7 +29,7 @@ choose() {
     if command -v walker >/dev/null 2>&1; then
         printf '%s\n' "$1" | walker --dmenu || return 1
     else
-        printf '%s\nType a command: ' "$1"
+        printf '%s\nType a command: ' "$1" >&2
         read -r choice || return 1
         printf '%s\n' "$choice"
     fi
