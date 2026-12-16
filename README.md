@@ -3,8 +3,8 @@
 **TL;DR** [Download Snowfall](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) for Windows 11, macOS or Omarchy Linux. Let snow drift over your windows while you work, or open the separate fullscreen screensaver for a night under the northern lights.
 
 <!-- wtfm:revision -->
-> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
-> Latest change: Added the Rune GPU download and explained how to switch Linux builds.
+> Documents **v1.2.0** (`28bf4f9`) · Doc revision **4** · Updated 2026-12-16
+> Also covers the automatic update work in development.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -53,6 +53,12 @@ grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
 Keep the extracted folder together. Use `./snowfall menu` for Walker or the terminal menu. Run `./snowfall quit` to stop.
 
 With Rune, try `./snowfall screensaver --seconds 10` for a short preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
+
+## Automatic updates in development
+
+**v1.2.0 needs a one-time manual upgrade** when the first update-enabled release ships. Configured clients will check for signed releases and install the matching version when you quit. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `on` or `off` with either edition. The offline browser screensaver stays separate.
+
+See [automatic updates](docs/updates.md) for install locations, opt-out, backup recovery and release setup.
 
 ## Pick a scene
 

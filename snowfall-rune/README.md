@@ -26,7 +26,7 @@ the C++ Omarchy build.
 
 ## Build and run
 
-Requirements: Rust (edition 2024), Cargo, and network access once to
+Install Rust (edition 2024), Cargo and Go 1.26.x for the [update helper](../docs/updates.md). The first build needs network access to
 fetch Rune at the pinned revision (or a pre-populated Cargo cache). The
 Linux build loads `libwayland-client.so.0` and `libxkbcommon.so.0` at
 runtime; Vulkan drivers provide the wgpu backend.

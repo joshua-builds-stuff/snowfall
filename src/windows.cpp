@@ -9,6 +9,7 @@
 #include <chrono>
 #include <string>
 #include "paint.hpp"
+#include "windows_updates.hpp"
 using namespace snow;
 using Clock=std::chrono::steady_clock;
 namespace {
@@ -16,7 +17,7 @@ constexpr wchar_t overlayClass[]=L"Snowfall.Surface", ownerClass[]=L"Snowfall.Co
 constexpr wchar_t key[]=L"Software\\Snowfall";
 constexpr UINT trayEvent=WM_APP+10;
 enum Action { Pause=1, Clear, SnowMenu, Roofs, Garland, LightsMenu, Sleigh, Tricks, Fly,
-              Characters, Parade, Potato, Quit, WeatherBase=100, LightsBase=200 };
+              Characters, Parade, Potato, AutoUpdates, Quit, WeatherBase=100, LightsBase=200 };
 HINSTANCE instance;
 HWND owner;
 NOTIFYICONDATAW tray{};
@@ -159,6 +160,12 @@ void command(UINT id){
     if(id>=WeatherBase && id<WeatherBase+weatherCount) prefs.intensity=int(id-WeatherBase);
     else if(id>=LightsBase && id<LightsBase+lightCount) prefs.setLights(int(id-LightsBase));
     else switch(id){
+        case AutoUpdates:{
+            bool on=!updates::enabled();
+            if(!updates::setEnabled(on))MessageBeep(MB_ICONWARNING);
+            else if(on)updates::check();
+            return;
+        }
         case Quit: DestroyWindow(owner);return;
         case Pause:
             paused=!paused;
@@ -211,6 +218,7 @@ void menu(){
     sep();add(Characters,L"Winter characters",prefs.characters);
     add(Parade,L"Dance party now");
     sep();add(Potato,L"Potato mode",prefs.potato);
+    add(AutoUpdates,L"Automatic updates",updates::enabled());
     sep();add(Quit,L"Quit Snowfall");
     POINT p{};GetCursorPos(&p);SetForegroundWindow(owner);
     UINT id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,owner,nullptr);
@@ -226,12 +234,15 @@ LRESULT CALLBACK control(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(msg==explorerStarted && explorerStarted){Shell_NotifyIconW(NIM_ADD,&tray);return 0;}
     switch(msg){
         case trayEvent: if(l==WM_LBUTTONUP||l==WM_RBUTTONUP)menu();return 0;
-        case WM_TIMER:tick();return 0;
+        case WM_TIMER:
+            if(w==updates::timer)updates::check();
+            else if(w==1)tick();
+            return 0;
         case WM_DISPLAYCHANGE:refresh=true;break;
         case WM_SETTINGCHANGE:if(w==SPI_SETWORKAREA)refresh=true;break;
         case WM_POWERBROADCAST:if(w==PBT_APMRESUMEAUTOMATIC||w==PBT_APMRESUMESUSPEND)refresh=true;break;
         case WM_DESTROY:
-            KillTimer(h,1); Shell_NotifyIconW(NIM_DELETE,&tray);displays.clear(); PostQuitMessage(0);return 0;
+            KillTimer(h,1); KillTimer(h,updates::timer); Shell_NotifyIconW(NIM_DELETE,&tray);displays.clear(); PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,w,l);
 }
@@ -271,6 +282,8 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,PWSTR,int){
         DestroyWindow(owner);MessageBoxW(nullptr,L"Could not start the taskbar controls.",L"Snowfall",MB_ICONERROR);return 7;
     }
     tick();
+    SetTimer(owner,updates::timer,updates::daily,nullptr);
+    updates::check();
     MSG msg{};
     while(GetMessageW(&msg,nullptr,0,0)>0){ TranslateMessage(&msg);DispatchMessageW(&msg); }
     CloseHandle(guard);

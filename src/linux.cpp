@@ -1,5 +1,6 @@
 #include "paint.hpp"
 #include "hypr.hpp"
+#include "linux_updates.hpp"
 #include <wayland-client.h>
 #include "layer.h"
 #include <algorithm>
@@ -291,7 +292,9 @@ int run(int control) {
         std::fprintf(stderr,"Snowfall needs a Wayland compositor with layer-shell support, such as Hyprland.\n");
         return 1;
     }
-    auto last=Clock::now(),next=last,scanAt=last;
+    // No synchronous children. Let Linux reap the background update helper.
+    std::signal(SIGCHLD,SIG_IGN);
+    auto last=Clock::now(),next=last,scanAt=last,updateAt=last;
     while(!stopping && !failed) {
         screens.erase(std::remove_if(screens.begin(),screens.end(),[](auto& s){return s->closed;}),screens.end());
         for(auto& s:screens) if(!s->layer) s->open();
@@ -301,6 +304,10 @@ int run(int control) {
             if(refresh) {scan();scanAt=now+350ms;}
             for(auto& s:screens) s->draw(duration<double>(now-last).count(),refresh);
             last=now;next=now+(paused?250ms:milliseconds(prefs.frameMs()));
+        }
+        if(!failed && now>=updateAt) {
+            snow::updates::check(settings);
+            updateAt=now+24h;
         }
         while(wl_display_prepare_read(display)!=0) {
             if(wl_display_dispatch_pending(display)<0) {failed=true;break;}
@@ -312,7 +319,8 @@ int run(int control) {
             fds[0].events|=POLLOUT;
         }
         bool idle=paused && std::all_of(screens.begin(),screens.end(),[](const auto& s){return s->blank;});
-        int ms=idle?-1:std::max(0,int(ceil<milliseconds>(next-Clock::now()).count()));
+        auto wake=idle?updateAt:std::min(next,updateAt);
+        int ms=std::max(0,int(ceil<milliseconds>(wake-Clock::now()).count()));
         if(poll(fds,2,ms)<0) {
             wl_display_cancel_read(display);
             if(errno==EINTR) continue;
@@ -346,6 +354,10 @@ int run(int control) {
 }
 
 int main(int argc,char** argv) try {
+    if(argc==2&&!strcmp(argv[1],"--edition")) {
+        std::puts("snowfall-client:standard");
+        return 0;
+    }
     umask(0077);
     std::string runtime=env("XDG_RUNTIME_DIR"),config=env("XDG_CONFIG_HOME");
     if(runtime.empty()) {std::fprintf(stderr,"Run inside your Linux desktop session.\n");return 1;}

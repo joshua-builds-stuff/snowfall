@@ -13,10 +13,14 @@ wayland-scanner private-code "$(pkg-config --variable=pkgdatadir wayland-protoco
 for name in layer xdg; do
     cc -O2 $(pkg-config --cflags wayland-client) -c build/linux/$name.c -o build/linux/$name.o
 done
-for name in engine hypr; do
+for name in engine hypr linux_updates; do
     c++ -std=c++17 -O2 -Wall -Wextra -I/usr/include/nlohmann tests/$name.cpp -o build/linux/$name
     build/linux/$name
 done
 c++ -std=c++17 -O2 -Wall -Wextra -Ibuild/linux -I/usr/include/nlohmann src/linux.cpp \
     build/linux/layer.o build/linux/xdg.o $(pkg-config --cflags --libs wayland-client) -o "$out/snowfall-$arch"
+(cd updater && go build -trimpath -ldflags="-s -w -X main.edition=snowfall-updater:standard" \
+    -o "../dist/Snowfall-Omarchy/snowfall-update-$arch" ./cmd/update)
+printf 'standard %s\n' "$(cat updater/VERSION)" >"$out/.snowfall-version"
+sh tests/linux-updates.sh
 cp linux/snowfall linux/README.txt "$out/"

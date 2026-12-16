@@ -25,7 +25,25 @@ Snowfall uses the system Wayland client library and layer shell. It reads
 local Hyprland window and monitor metadata for fullscreen hiding and
 window drifts. Stacking is approximate. Other layer-shell desktops and
 sessions without the Hyprland socket get bottom drifts only. Use pause
-for fullscreen there. No screen capture or outbound network connection.
+for fullscreen there. No screen capture.
+
+Automatic updates
+
+Keep this entire package in its own writable folder under your home
+directory. Include .snowfall-version and the matching snowfall-update
+executables. Keep personal files outside the package folder.
+
+    ./snowfall updates status   Show the shared Linux update preference
+    ./snowfall updates off      Disable updates for both Linux editions
+    ./snowfall updates on       Enable updates again
+
+In a build configured with the public verification key, the desktop overlay
+checks GitHub for a signed release on startup and daily. The helper checks
+the signature and package before installing the same edition on quit.
+If your terminal stayed in the folder during the update, use cd with
+the original full install path before restarting. The old folder is
+kept as a backup. If offline, keep using your current copy.
+The update preference lives in the same config folder as settings.
 
 The optional Snowfall-Screensaver.zip is a separate download for all
 platforms. Extract it and open index.html in a browser.
