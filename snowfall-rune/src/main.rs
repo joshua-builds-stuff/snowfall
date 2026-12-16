@@ -941,6 +941,45 @@ fn register(
     handles.lock().unwrap().insert(display.id.clone(), handle);
 }
 
+fn display_placement_and_geom(
+    display: &Display,
+    screensaver: bool,
+) -> (OverlayPlacement, (f32, f32), DisplayGeom) {
+    let scale = display.scale.max(0.1);
+    #[cfg(target_os = "macos")]
+    if !screensaver {
+        let (ix, iy, w, h) =
+            platform::macos_work_area_rect(display.native_bounds(), display.work_area(), scale);
+        let placement = OverlayPlacement::Rect {
+            x: ix as f32,
+            y: iy as f32,
+            width: w as f32,
+            height: h as f32,
+        };
+        let geom = DisplayGeom {
+            id: display.id.as_ref().and_then(rune::DisplayId::raw),
+            position: display.position,
+            phys_size: display.size,
+            scale,
+            surface_origin_offset: (ix, iy),
+            surface_size: Some((w, h)),
+        };
+        return (placement, (w as f32, h as f32), geom);
+    }
+    let _ = screensaver;
+    let lw = (display.size.0 as f32 / scale as f32).max(1.0);
+    let lh = (display.size.1 as f32 / scale as f32).max(1.0);
+    let geom = DisplayGeom {
+        id: display.id.as_ref().and_then(rune::DisplayId::raw),
+        position: display.position,
+        phys_size: display.size,
+        scale,
+        surface_origin_offset: (0.0, 0.0),
+        surface_size: None,
+    };
+    (OverlayPlacement::FullScreen, (lw, lh), geom)
+}
+
 fn make_overlay(
     display: &Display,
     shared: Arc<Mutex<SharedConfig>>,
@@ -949,19 +988,12 @@ fn make_overlay(
     clock_24h: bool,
 ) -> (OverlaySpec<OverlayState>, OverlayState) {
     let name = resolve_output_name(display, &shared.lock().unwrap().snapshot);
-    let lw = (display.size.0 as f32 / display.scale.max(0.1) as f32).max(1.0);
-    let lh = (display.size.1 as f32 / display.scale.max(0.1) as f32).max(1.0);
-    let geom = DisplayGeom {
-        id: display.id.as_ref().and_then(rune::DisplayId::raw),
-        position: display.position,
-        phys_size: display.size,
-        scale: display.scale.max(0.1),
-    };
+    let (placement, (lw, lh), geom) = display_placement_and_geom(display, screensaver);
     let target = display
         .id
         .clone()
         .map_or(DisplayTarget::Primary, DisplayTarget::Id);
-    let state = OverlayState::new(screensaver, show_clock, clock_24h, shared.clone());
+    let state = OverlayState::new(screensaver, show_clock, clock_24h, geom, shared.clone());
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -974,7 +1006,7 @@ fn make_overlay(
         .wrapping_mul(0x9e37_79b9_7f4a_7c15);
     let options = OverlayOptions {
         display: target,
-        placement: Some(OverlayPlacement::FullScreen),
+        placement: Some(placement),
         level: if screensaver {
             OverlayLevel::AboveOverlays
         } else {
@@ -1002,7 +1034,6 @@ fn make_overlay(
         })
         .compositor(SnowCompositor::new(
             name,
-            geom,
             lw as f64,
             lh as f64,
             seed,
@@ -1121,9 +1152,28 @@ fn run_gui(
                     });
                     register(&outputs, display, handle, screensaver);
                 }
-                DisplayEvent::Changed(_) => {
+                DisplayEvent::Changed(display) => {
                     #[cfg(not(target_os = "linux"))]
-                    wake_all(&outputs);
+                    {
+                        let (placement, _, geom) = display_placement_and_geom(display, screensaver);
+                        let handle = outputs.lock().unwrap().get(&display.id).cloned();
+                        if let Some(handle) = handle {
+                            #[cfg(target_os = "macos")]
+                            if !screensaver {
+                                handle.set_placement(Some(placement));
+                            }
+                            #[cfg(not(target_os = "macos"))]
+                            let _ = placement;
+                            handle.update(move |state, _| {
+                                state.geom = geom;
+                                state.geom_seq = state.geom_seq.wrapping_add(1);
+                            });
+                        } else {
+                            wake_all(&outputs);
+                        }
+                    }
+                    #[cfg(target_os = "linux")]
+                    let _ = display;
                 }
             });
 

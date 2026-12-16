@@ -39,6 +39,35 @@ pub struct DisplayGeom {
     pub phys_size: (u32, u32),
     #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub scale: f64,
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub surface_origin_offset: (f64, f64),
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub surface_size: Option<(f64, f64)>,
+}
+
+/// Computes the macOS usable work-area rect `(inset_x, inset_y, width, height)` in logical
+/// points relative to `display`'s full top-left bounds, keeping the desktop overlay below the
+/// menu bar and above the Dock (matching `NSScreen.visibleFrame`).
+#[cfg(any(target_os = "macos", test))]
+pub fn macos_work_area_rect(
+    native_bounds: [f64; 4],
+    work_area_px: ((i32, i32), (u32, u32)),
+    scale: f64,
+) -> (f64, f64, f64, f64) {
+    let [dx, dy, dw, dh] = native_bounds;
+    let dw = dw.max(1.0);
+    let dh = dh.max(1.0);
+    let scale = scale.max(0.1);
+    let ((wx_px, wy_px), (ww_px, wh_px)) = work_area_px;
+    let wx = f64::from(wx_px) / scale;
+    let wy = f64::from(wy_px) / scale;
+    let ww = f64::from(ww_px) / scale;
+    let wh = f64::from(wh_px) / scale;
+    let inset_x = (wx - dx).clamp(0.0, (dw - 1.0).max(0.0));
+    let inset_y = (wy - dy).clamp(0.0, (dh - 1.0).max(0.0));
+    let width = ww.clamp(1.0, (dw - inset_x).max(1.0));
+    let height = wh.clamp(1.0, (dh - inset_y).max(1.0));
+    (inset_x, inset_y, width, height)
 }
 
 pub fn init_process() {
@@ -331,12 +360,12 @@ fn compute_native_layout(
             let target_x = f64::from(geom.position.0) * pos_inv;
             let target_y = f64::from(geom.position.1) * pos_inv;
             let target_w = if logical_desktop_coords {
-                lw
+                f64::from(geom.phys_size.0) / scale
             } else {
                 f64::from(geom.phys_size.0)
             };
             let target_h = if logical_desktop_coords {
-                lh
+                f64::from(geom.phys_size.1) / scale
             } else {
                 f64::from(geom.phys_size.1)
             };
@@ -370,9 +399,17 @@ fn compute_native_layout(
         right: r.right * inv,
         bottom: r.bottom * inv,
     };
+    let _ = (lw, lh);
     let screen = scale_rect(display.screen);
     let work = if screensaver {
         screen
+    } else if let Some((sw, sh)) = geom.surface_size {
+        Rect {
+            x: screen.x + geom.surface_origin_offset.0,
+            y: screen.y + geom.surface_origin_offset.1,
+            right: screen.x + geom.surface_origin_offset.0 + sw,
+            bottom: screen.y + geom.surface_origin_offset.1 + sh,
+        }
     } else {
         scale_rect(display.work)
     };
@@ -386,10 +423,12 @@ fn compute_native_layout(
         })
         .collect();
     let mut out = snow::layout(screen, work, &windows, 1.0);
-    // `snow::layout` expresses ledges relative to `work`, while Rune's `OverlayPlacement::FullScreen`
-    // anchors the surface to `screen` (e.g. a top or left Windows taskbar shifts `work` inward).
-    let dx = work.x - screen.x;
-    let dy = work.y - screen.y;
+    // `snow::layout` expresses ledges relative to `work`. Translate into the overlay surface's
+    // coordinate space (full `screen` on Windows/screensaver; `visibleFrame` on macOS desktop).
+    let surf_x = screen.x + geom.surface_origin_offset.0;
+    let surf_y = screen.y + geom.surface_origin_offset.1;
+    let dx = work.x - surf_x;
+    let dy = work.y - surf_y;
     if dx != 0.0 || dy != 0.0 {
         for ledge in &mut out.ledges {
             ledge.left += dx;
@@ -1239,6 +1278,8 @@ mod tests {
             position: (0, 0),
             phys_size: (1920, 1080),
             scale: 2.0,
+            surface_origin_offset: (0.0, 0.0),
+            surface_size: None,
         };
         let layout = compute_native_layout(&snap, geom, 960.0, 540.0, false, false);
         assert!(!layout.hidden);
@@ -1316,11 +1357,102 @@ mod tests {
             position: (3024, 0),
             phys_size: (3840, 2160),
             scale: 2.0,
+            surface_origin_offset: (0.0, 0.0),
+            surface_size: None,
         };
         let layout = compute_native_layout(&snap, geom, 1920.0, 1080.0, false, true);
         assert!(!layout.hidden);
         assert_eq!(layout.ledges.len(), 1);
         assert!((layout.ledges[0].origin - 100.0).abs() < 1e-6);
         assert!((layout.ledges[0].y - 120.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn macos_work_area_keeps_overlay_below_menu_bar_and_aligns_ledges() {
+        // Primary 1512x982 Retina (2x) display with 37pt menu bar and 65pt bottom Dock.
+        let (ix, iy, w, h) =
+            macos_work_area_rect([0.0, 0.0, 1512.0, 982.0], ((0, 74), (3024, 1760)), 2.0);
+        assert!((ix - 0.0).abs() < 1e-6);
+        assert!((iy - 37.0).abs() < 1e-6);
+        assert!((w - 1512.0).abs() < 1e-6);
+        assert!((h - 880.0).abs() < 1e-6);
+
+        let display = NativeDisplay {
+            id: 1,
+            screen: Rect {
+                x: 0.0,
+                y: 0.0,
+                right: 1512.0,
+                bottom: 982.0,
+            },
+            work: Rect {
+                x: 0.0,
+                y: 0.0,
+                right: 1512.0,
+                bottom: 982.0,
+            },
+        };
+        let geom = DisplayGeom {
+            id: Some(1),
+            position: (0, 0),
+            phys_size: (3024, 1964),
+            scale: 2.0,
+            surface_origin_offset: (ix, iy),
+            surface_size: Some((w, h)),
+        };
+
+        // Window at y=120pt in screen coordinates sits at y=83pt inside the visibleFrame overlay.
+        let snap = NativeSnapshot {
+            displays: vec![display.clone()],
+            windows: vec![Window {
+                id: 7,
+                r: Rect {
+                    x: 100.0,
+                    y: 120.0,
+                    right: 900.0,
+                    bottom: 700.0,
+                },
+                maximized: false,
+            }],
+        };
+        let layout = compute_native_layout(&snap, geom, w, h, false, true);
+        assert!(!layout.hidden);
+        assert_eq!(layout.ledges.len(), 1);
+        assert!((layout.ledges[0].y - 83.0).abs() < 1e-6);
+
+        // Maximized window below menu bar (y=37..917) must not hide the overlay.
+        let max_snap = NativeSnapshot {
+            displays: vec![display.clone()],
+            windows: vec![Window {
+                id: 8,
+                r: Rect {
+                    x: 0.0,
+                    y: 37.0,
+                    right: 1512.0,
+                    bottom: 917.0,
+                },
+                maximized: false,
+            }],
+        };
+        let max_layout = compute_native_layout(&max_snap, geom, w, h, false, true);
+        assert!(!max_layout.hidden);
+        assert!(max_layout.ledges.is_empty());
+
+        // True fullscreen app (0..1512, 0..982) hides the overlay.
+        let fs_snap = NativeSnapshot {
+            displays: vec![display],
+            windows: vec![Window {
+                id: 9,
+                r: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    right: 1512.0,
+                    bottom: 982.0,
+                },
+                maximized: false,
+            }],
+        };
+        let fs_layout = compute_native_layout(&fs_snap, geom, w, h, false, true);
+        assert!(fs_layout.hidden);
     }
 }

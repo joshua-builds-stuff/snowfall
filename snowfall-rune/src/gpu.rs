@@ -137,6 +137,8 @@ pub struct OverlayState {
     pub slow_animation: bool,
     pub start_anchor: Option<(f32, f32)>,
     pub launched_at: std::time::Instant,
+    pub geom: DisplayGeom,
+    pub geom_seq: u64,
     pub shared: Arc<Mutex<SharedConfig>>,
 }
 
@@ -145,6 +147,7 @@ impl OverlayState {
         screensaver: bool,
         show_clock: bool,
         clock_24h: bool,
+        geom: DisplayGeom,
         shared: Arc<Mutex<SharedConfig>>,
     ) -> Self {
         let clock_minute = platform::local_clock_minute();
@@ -163,6 +166,8 @@ impl OverlayState {
             slow_animation: false,
             start_anchor: None,
             launched_at: std::time::Instant::now(),
+            geom,
+            geom_seq: 0,
             shared,
         }
     }
@@ -941,7 +946,6 @@ fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool)
 
 pub struct SnowCompositor {
     output_name: String,
-    geom: DisplayGeom,
     shared: Arc<Mutex<SharedConfig>>,
     storm: Storm,
     pipelines: Option<Pipelines>,
@@ -951,6 +955,7 @@ pub struct SnowCompositor {
     last_sleigh_seq: u64,
     last_party_seq: u64,
     last_snap_seq: u64,
+    last_geom_seq: u64,
     last_ledges: Vec<Ledge>,
     roofs_active: bool,
     covered: bool,
@@ -963,7 +968,6 @@ pub struct SnowCompositor {
 impl SnowCompositor {
     pub fn new(
         output_name: String,
-        geom: DisplayGeom,
         width: f64,
         height: f64,
         seed: u64,
@@ -989,7 +993,6 @@ impl SnowCompositor {
         }
         Self {
             output_name,
-            geom,
             shared,
             storm,
             pipelines: None,
@@ -999,6 +1002,7 @@ impl SnowCompositor {
             last_sleigh_seq,
             last_party_seq,
             last_snap_seq: u64::MAX,
+            last_geom_seq: u64::MAX,
             last_ledges: Vec::new(),
             roofs_active: false,
             covered: false,
@@ -1032,12 +1036,13 @@ impl Compositor<OverlayState> for SnowCompositor {
             );
         }
 
+        let geom_changed = f.rt.state.geom_seq != self.last_geom_seq;
         let (opt, paused, backdrop, screensaver, clear_seq, sleigh_seq, party_seq, snap_opt) = {
             let mut cfg = self.shared.lock().unwrap();
             cfg.prune_dead_savers();
             let resized = (self.storm.width - lw as f64).abs() >= 0.5
                 || (self.storm.height - lh as f64).abs() >= 0.5;
-            let snap_opt = if resized || cfg.snapshot_seq != self.last_snap_seq {
+            let snap_opt = if resized || geom_changed || cfg.snapshot_seq != self.last_snap_seq {
                 Some((cfg.snapshot_seq, cfg.snapshot.clone()))
             } else {
                 None
@@ -1071,9 +1076,9 @@ impl Compositor<OverlayState> for SnowCompositor {
         let mut snapshot_changed = false;
         if let Some((seq, snap)) = snap_opt {
             self.last_snap_seq = seq;
+            self.last_geom_seq = f.rt.state.geom_seq;
             snapshot_changed = true;
-            let mut geom = self.geom;
-            geom.phys_size = f.size;
+            let mut geom = f.rt.state.geom;
             geom.scale = f64::from(scale);
             let l = platform::compute_layout(
                 &snap,

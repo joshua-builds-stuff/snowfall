@@ -29,7 +29,7 @@ In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To
 
 - Transparent, click-through GPU snow overlay on every display:
   - **Linux (Wayland/Omarchy):** layer-shell overlay with Hyprland window geometry for fullscreen hiding and snow ledges on exposed window tops.
-  - **macOS (14+ ARM64):** Metal-backed overlay with CoreGraphics window occlusion/ledges and a native menu bar icon (`Snowfall-Rune.app`).
+  - **macOS (14+ ARM64):** Metal-backed overlay staying below the menu bar and above the Dock, with CoreGraphics window occlusion/ledges and a native menu bar icon (`Snowfall-Rune.app`).
   - **Windows (11 x64):** DX12/Vulkan overlay with Win32/DWM window occlusion/ledges and a native system tray icon (`Snowfall-Rune-Windows-x64.exe`).
 - GPU instanced rendering: cached evergreen boughs, volumetric Christmas
   bulbs with bloom and glints, sixteen light modes, eight weather styles,
