@@ -3,8 +3,8 @@
 **TL;DR** [Install the Rune GPU download](../README.md#start-on-omarchy) on a Wayland desktop with Vulkan. In the extracted `Snowfall-Rune` folder, run `./snowfall` for the overlay or `./snowfall screensaver` for fullscreen.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** and unreleased changes · Doc revision **2** · Updated 2026-12-16
-> Latest change: Documented Whiteout, the extended light tour and shared settings.
+> Documents **v1.4.0** (`839469f`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Documented the v1.4.0 presets, fallback settings and Whiteout limits.
 <!-- /wtfm:revision -->
 
 Snowfall Rune renders on the GPU with Rust,
@@ -12,7 +12,18 @@ Snowfall Rune renders on the GPU with Rust,
 host. It keeps the same preferences file and Linux control socket as
 the C++ Omarchy build.
 
-The v1.3.0 download includes seven weather styles, eleven light choices and four sleigh stunts. [Build from source](#build-and-run) for the additions below.
+## See it in action
+
+```mermaid
+flowchart LR
+    A[Start Rune] --> B[Snow on your windows]
+    B -->|insane| C[Whiteout]
+    C -->|meteor| D[Whiteout with comet lights]
+    D -->|steady| E[Steady snow with comet lights]
+    E -->|classic| F[Steady snow with the classic show]
+```
+
+In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To return to steady snow and the classic show, run `./snowfall steady` and `./snowfall classic`. These choices persist after you quit. For v1.3.0, leave [automatic updates](../docs/updates.md) enabled and quit normally to apply a pending update.
 
 ## What it does
 
@@ -74,9 +85,9 @@ Run these examples in the extracted folder. Use `./snowfall menu` to browse all 
 ./snowfall quit
 ```
 
-In the source build, try `./snowfall insane` for Whiteout. Switch back with `./snowfall steady`. Use `cyber`, `peppermint`, `fireice`, `rave` or `meteor` for the new lights. The Grand tour cycles through 14 presets in 84 seconds. Potato mode skips the drifting mist.
+In v1.4.0, use `./snowfall` followed by `cyber`, `peppermint`, `fireice`, `rave` or `meteor` for the five new light shows. Run `./snowfall tour` to cycle through 14 patterns in 84 seconds. In Whiteout, Potato mode skips the drifting mist and limits the storm to 650 flakes per display. It still needs Vulkan.
 
-The shared settings file stays compatible with Standard and older Rune releases. They use Blizzard for Whiteout and Grand tour for a Rune-only light show, keeping other preferences such as Potato mode and disabled visitors. This build stores the original presets in `rune-presets` alongside `settings`. It ignores those extra presets if another edition changes the shared values.
+The shared settings file stays compatible with Standard and older Rune releases. They use Blizzard for Whiteout and Grand tour for a Rune-only light show, keeping other preferences such as Potato mode and disabled visitors. Rune stores the extra presets in `rune-presets` beside `settings` when it needs a fallback. It ignores those extra presets if another edition changes the shared values.
 
 For a fullscreen scene, choose one of these commands.
 

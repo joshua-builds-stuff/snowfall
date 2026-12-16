@@ -1,21 +1,25 @@
 # Changelog
 
-**TL;DR** [Snowfall 1.3.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.3.0) adds signed automatic updates for the native apps. Users of v1.2.0 and earlier need one manual upgrade.
+**TL;DR** Snowfall 1.4.0 brings four scenes to [Google TV](google-tv/README.md) and adds Whiteout, five light shows and two sleigh stunts to [Rune GPU](snowfall-rune/README.md). Native desktop apps on v1.3.0 can [update automatically](docs/updates.md).
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** and unreleased changes · Doc revision **6** · Updated 2026-12-16
-> Latest change: Recorded the TV port and Rune scene additions.
+> Documents **v1.4.0** (`839469f`) · Doc revision **7** · Updated 2026-12-16
+> Latest change: Recorded the six v1.4.0 downloads and the new TV and Rune features.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Added
 
-- [Google TV and Android TV](google-tv/README.md) app with four scenes, offline sound, remote controls and an optional system screensaver. The desktop installer supports explicit addresses and ADB multicast DNS discovery.
-- [Rune GPU](snowfall-rune/README.md) Whiteout, five light shows, a longer Grand tour and two sleigh stunts. Standard reads compatible fallback modes from shared settings.
+- [Google TV and Android TV](google-tv/README.md) app with four scenes, offline sound, remote controls and an optional system screensaver. The new `Snowfall-GoogleTV-source.zip` includes a desktop installer that supports manual addresses and ADB multicast DNS discovery. It builds the APK locally.
+- [Rune GPU](snowfall-rune/README.md) Whiteout, five light shows, a longer Grand tour and two sleigh stunts. Try `./snowfall insane` and `./snowfall meteor` in the Rune folder.
 
 ### Changed
 
+- Rune saves its extra presets separately so Standard and older Rune builds can still read shared settings. Whiteout mist moves independently of snow landing on windows. Potato mode skips the mist.
+- The TV guide includes four emulator scenes, a remote control walkthrough and help with pairing and reconnection.
 - Added [installation and download checks](README.md#download-and-start) for Windows, macOS, both Omarchy editions and the offline browser screensaver.
 
 ## [1.3.0] - 2026-12-16

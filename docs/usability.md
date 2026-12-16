@@ -1,10 +1,10 @@
 # Using Snowfall
 
-**TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. To fill the screen with a winter landscape, open the separate screensaver.
+**TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. On Google TV, [press OK for Fireside Settings](#watch-on-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** and unreleased changes · Doc revision **5** · Updated 2026-12-16
-> Latest change: Added source-only Rune and TV controls.
+> Documents **v1.4.0** (`839469f`) · Doc revision **6** · Updated 2026-12-16
+> Latest change: Added TV remote controls, Whiteout and the five new light shows.
 <!-- /wtfm:revision -->
 
 ## Start and stop
@@ -41,7 +41,7 @@ Open **Snow style**. On Linux, run `./snowfall` followed by a command from the t
 | Diamond dust | `diamond` | Tiny glints and ice crystals |
 | Snow globe | `globe` | Swirls that lift flakes back into the air |
 
-The [Rune source build](../snowfall-rune/README.md#build-and-run) adds **Insane whiteout** (`./snowfall insane`) with crosswinds, streaks and drifting mist. The [TV app](../google-tv/README.md) also offers **Snow Off**.
+**Whiteout** is the eighth style on Rune GPU and TV. Run `./snowfall insane` on [Rune](../snowfall-rune/README.md) for crosswinds, streaks and drifting mist. Run `./snowfall steady` to calm the storm. On TV, choose **INSANE (Whiteout)** or **Snow Off** under **Snow Style**.
 
 Use **Snow on window tops** or `./snowfall ledges` for narrow ridges on exposed windows. A minimized or fully covered window can lose its ridge. The bottom bank stays below 2% of the usable height. A visible taskbar or Dock usually sets the lower edge. An auto-hidden bar can appear over the snow.
 
@@ -61,18 +61,39 @@ Use **Evergreens and lights** or `./snowfall garland` to toggle the top and both
 | Fireplace | `fireplace` | Glowing embers |
 | Star sparkle | `stars` | White glints across a gold strand |
 | Christmas bells | `bells` | Red and gold pulses |
-| Grand tour | `tour` | Nine presets with soft transitions over 72 seconds |
+| Grand tour | `tour` | Nine patterns in 72 seconds on Windows, macOS and Standard Linux |
 
-Rune and TV source builds add **Cyberfrost** (`cyber`), **Peppermint swirl** (`peppermint`), **Fire & ice** (`fireice`), **Holiday rave** (`rave`) and **Meteor shower** (`meteor`). Their Grand tour rotates through 14 patterns in 84 seconds. The command names are for Rune. On TV, press OK and choose **Christmas Lights**.
+**Rune GPU and TV** add five light shows. Their Grand tour cycles through 14 patterns in 84 seconds. On Rune, run `./snowfall` with one command below. On TV, open **Christmas Lights** in settings.
+
+| Light show | Rune command | What to watch for |
+| --- | --- | --- |
+| Cyberfrost | `cyber` | Cyan and magenta waves with icy glints |
+| Peppermint swirl | `peppermint` | Red, white and mint stripes |
+| Fire & ice | `fireice` | Warm and cool bands meeting at the center |
+| Holiday rave | `rave` | Fast, changing colors |
+| Meteor shower | `meteor` | Bright comet heads with fading tails |
 
 The older `./snowfall lights` command still switches between gentle twinkle and the classic show.
 
 ## Invite the cast
 
+Use these controls on the desktop. TV controls and timing differ.
+
 1. Choose **Send Santa now** or run `./snowfall santa`. This also enables **Occasional sleigh**. Each pass lasts 18 seconds. The next starts after a random wait of 40 to 105 seconds.
-2. Leave **Santa tricks** on for barrel rolls, fiery trails, presents and loops. Rune and TV source builds add a double corkscrew with a rainbow trail and fireworks with a shower of gifts. Switch it off for straight flights. Use `./snowfall tricks` to toggle tricks or `./snowfall sleigh` to toggle visits.
+2. Leave **Santa tricks** on for barrel rolls, fiery trails, presents and loops. Rune GPU and TV add a double corkscrew with a rainbow trail and fireworks with a shower of gifts. Switch it off for straight flights. Use `./snowfall tricks` to toggle tricks or `./snowfall sleigh` to toggle visits.
 3. Choose **Dance party now** or run `./snowfall party` to call the snowman and penguins or a gift-stealing raccoon. This turns on **Winter characters**. A visit lasts 12 seconds. The next follows a pause of 24 to 66 seconds.
 4. Toggle **Winter characters** or run `./snowfall characters` to hide the cast. Santa has his own switch.
+
+## Watch on TV
+
+[Install Snowfall on your TV](../google-tv/README.md#install-from-the-desktop) and open it from **Apps**. Use **Left** or **Right** to choose a scene. Use **Up** or **Down** to change the snow.
+
+![The TV settings drawer with Quick Vibe selected and the music, snow and light controls below it](images/tv-settings.webp)
+
+1. Press **OK**. **Quick Vibe** is highlighted on the first visit. Changing this preset replaces several settings at once.
+2. To adjust just one effect, press **Down** to select its row. Press **Left** or **Right** to change it. Try **Fire Crackle**, **Christmas Music** or **Christmas Lights**.
+3. Choose **Santa Flyby** or **Winter Visitors** for an immediate visit. When automatic visits are on, Santa waits 34 to 86 seconds between flights. Other visitors wait 22 to 58 seconds between appearances.
+4. Press **Back** to return to the scene. On supported TVs, the [system screensaver](../google-tv/README.md#use-the-system-screensaver) uses the same saved settings.
 
 ## Run the screensaver
 
@@ -107,6 +128,8 @@ With Wayland and Vulkan, open a terminal in the extracted `Snowfall-Rune` folder
 | Snow stays over fullscreen video | Borderless or custom windows can confuse detection. Pause manually. |
 | Linux shows only bottom drifts | Run inside Hyprland. Other layer-shell desktops lack the window data used for ridges and fullscreen detection. |
 | A Linux executable is missing | Extract the whole archive. Keep both client binaries, both update helpers and the hidden version file beside the launcher. |
+| The TV is missing from the list | Use the current debugging connection port or USB. Follow the [TV checks](../google-tv/README.md#update-or-troubleshoot). |
+| The TV music is paused | Adjust **Music Volume** and choose a style other than **Music Off**. |
 | Nothing appears | Leave fullscreen and resume. On Linux, try `./snowfall status` and check `$XDG_RUNTIME_DIR/snowfall.log`. |
 
 For help, [open an issue](https://github.com/joshua-builds-stuff/snowfall/issues). Include your OS, desktop, display layout and steps to reproduce. Remove private details first.

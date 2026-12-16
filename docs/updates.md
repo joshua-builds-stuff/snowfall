@@ -3,11 +3,24 @@
 **TL;DR** If you use v1.2.0 or earlier, [install the latest download once](../README.md#download-and-start). Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`d523627`) · Doc revision **1** · Updated 2026-12-16
-> Latest change: Linked the manual upgrade to the platform instructions.
+> Documents **v1.4.0** (`839469f`) · Doc revision **2** · Updated 2026-12-16
+> Latest change: Separated signed desktop updates from browser and TV upgrades.
 <!-- /wtfm:revision -->
 
 ## Start using automatic updates
+
+```mermaid
+flowchart TD
+    A[Launch or daily check] --> B{Valid signature and newer version?}
+    B -->|No| C[Keep this installation]
+    B -->|Yes| D[Download this edition]
+    D --> E{Package matches the manifest and app?}
+    E -->|No| C
+    E -->|Yes| F[Wait for normal exit]
+    F -->|Timeout| C
+    F -->|Quit| G[Recheck files and replace]
+    G --> H[Open Snowfall from its original location]
+```
 
 Quit Snowfall before a manual upgrade. Check the release and its publisher. Choose the same edition and architecture to keep using your existing setup.
 
@@ -17,7 +30,9 @@ Quit Snowfall before a manual upgrade. Check the release and its publisher. Choo
 | macOS 14+ on Apple silicon | Move the entire `Snowfall.app` to a private writable location such as `~/Applications`. | Toggle **Automatic updates** in the menu bar. |
 | Omarchy Standard or Rune GPU, ARM64 or x86-64 | Extract the entire matching archive to a fresh private directory under your home folder. Keep the hidden version file and both architectures. | Run `./snowfall updates off`, `./snowfall updates on` or `./snowfall updates status`. The two editions share this preference. |
 
-The browser screensaver remains offline and updates manually. A single-architecture Linux source build does not have the complete release layout. Rebuild it from source.
+**Manual updates.** Extract the browser ZIP into a new folder. For [Google TV and Android TV](../google-tv/README.md#update-or-troubleshoot), get the latest source kit and use the same Android debug key to reinstall. If you compiled Linux for one architecture, rebuild it to update. It lacks the full release layout.
+
+**Switching between Linux editions.** Both use the same settings. Rune v1.4.0 saves Blizzard and Grand tour as fallbacks for Whiteout and the extra lights. Keep `rune-presets` beside `settings` if you back up the configuration. The updater keeps the installed edition and architecture.
 
 Updates default to on in configured builds. The overlay starts a background check at launch and daily while running. The standalone Rune screensaver also checks on startup. The helper limits requests per install to one attempt per 23 hours, including failed downloads. It contacts GitHub for the latest stable manifest and downloads only the matching package if a newer version is available. GitHub receives normal HTTPS request information. Snowfall sends no settings or screen contents.
 
@@ -51,7 +66,7 @@ The current trust policy accepts ad hoc Mac bundles only after strict signature 
 1. Use Go 1.26.x and keep the existing `updater/public-key.txt` for every Snowfall release. Generating a new key would break automatic updates for existing clients. Only for a new, independent distribution, run `go run ./cmd/sign keygen /private/path/outside-the-repository` inside `updater/` on a trusted offline system. Back up the Base64 seed securely and commit only the public key with a final LF.
 2. Configure a protected GitHub environment named `snowfall-release`. Restrict deployment to trusted version tags, protect tag creation and require review of the tagged code and workflow before exposing the signing secret. Store the seed as environment secret `SNOWFALL_SIGNING_SEED`. Keep it out of repository files, logs and build jobs. A key change requires a new manual bootstrap for users pinned to the previous key.
 3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, Mac short version, both Windows version fields and file version string, Rune Cargo manifest and lockfile. Increment the Mac bundle build number. Review all changes before tagging. Never move a published tag or overwrite an existing release.
-4. Normal CI tests the clients, validates all four native packages with a disposable signing key and exercises Linux transitions. The protected publish job checks the exact tag and seed, writes the manifest and creates a release with the existing downloads, checksums and manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
+4. Normal CI tests the clients, validates all four native packages with a disposable signing key and exercises Linux transitions. Packaging also extracts the TV source kit and tests its installer. The protected publish job checks the exact tag and seed, signs the four native entries and creates a release. `SHA256SUMS` covers all six downloads. The browser ZIP and TV source kit stay outside the signed native manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
 
 ## Local verification
 
@@ -61,4 +76,4 @@ Run `go test ./...` and `go vet ./...` from `updater/` under an ordinary account
 - From the repository root on Linux, run `./tests/update-transitions.sh /path/to/stage` with the two assembled dual-architecture folders used by the release workflow. It creates temporary packages and exercises both editions without launching clients or contacting the update service.
 - For native fixture tests, set `SNOWFALL_TEST_FIXTURES` to a temporary directory containing `fixture-1.2.0/release/` and `fixture-1.2.1/release/`. Build both test versions with the same verification key and matching native version fields. Keep each Windows helper at `fixture-<version>/build/snowfall-update.exe`. Run `go test -count=1 -v ./cmd/update`. Set `SNOWFALL_TEST_RUNE=1` for Rune. The tests inject a local download source and a disposable signing key. With an isolated test key embedded and a real test manifest in the second release folder, set `SNOWFALL_TEST_SIGNED=1` to verify that manifest instead. These overrides exist only in test code.
 
-Local tests used disposable builds and a simulated download source. They covered Windows 11 x64 with MSVC and a cross-built Go helper, Apple silicon, Linux ARM64 in a VM and Linux x86-64 under emulation. They exercised opt-out, interruption, concurrency, modified packages, rollback and successful transitions. See the [v1.3.0 release checks](implementation.md#what-was-checked) for the hosted workflow and public downloads. These checks did not upgrade a live installation.
+Local tests used disposable builds and a simulated download source. They covered Windows 11 x64 with MSVC and a cross-built Go helper, Apple silicon, Linux ARM64 in a VM and Linux x86-64 under emulation. They exercised opt-out, interruption, concurrency, modified packages, rollback and successful transitions. See the [release checks](implementation.md#what-was-checked) for the hosted workflow and public downloads. These checks did not upgrade a live installation.
