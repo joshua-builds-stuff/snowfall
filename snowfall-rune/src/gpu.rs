@@ -918,6 +918,42 @@ fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool)
                     if potato { 0.9 } else { 1.0 + zf },
                 ));
             }
+            7 => {
+                // Insane mode: full whiteout conditions with violent streaks + blowing snow fog.
+                let shutter = 0.015 + 0.022 * z;
+                let dx = (fl.vx * shutter) as f32;
+                let dy = (fl.vy * shutter) as f32;
+                out.push(Prim::capsule(
+                    x - dx,
+                    y - dy,
+                    x,
+                    y,
+                    (0.85 + 1.85 * z) as f32,
+                    Rgb::hex(0xdaf0ff),
+                    (0.28 + 0.48 * z) as f32,
+                ));
+                out.push(Prim::oval(
+                    x,
+                    y,
+                    (0.75 + 1.65 * z * z) as f32,
+                    (0.75 + 1.65 * z * z) as f32,
+                    Rgb::hex(0xffffff),
+                    (0.55 + 0.45 * z) as f32,
+                    1.4,
+                ));
+                if !potato && (fl.phase * 100.0) as u32 % 14 == 0 {
+                    let fog_r = (22.0 + 38.0 * z) as f32;
+                    out.push(Prim::oval(
+                        x,
+                        y,
+                        fog_r * 1.45,
+                        fog_r * 0.72,
+                        Rgb::hex(0xeef7ff),
+                        (0.055 + 0.065 * z) as f32,
+                        fog_r * 0.9,
+                    ));
+                }
+            }
             _ => {
                 let radius = (0.7 + 1.85 * z * z) as f32;
                 let blur = (0.9 + z * z * 1.3) as f32;

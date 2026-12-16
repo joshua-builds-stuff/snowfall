@@ -93,8 +93,8 @@ Commands:
   quit           Stop Snowfall
   help           Show this help
 
-Weather presets: flurries steady heavy blizzard powder diamond globe
-Light presets:   classic twinkle warm candy aurora cascade rainbow fireplace stars bells tour
+Weather presets: flurries steady heavy blizzard powder diamond globe insane
+Light presets:   classic twinkle warm candy aurora cascade rainbow fireplace stars bells tour cyber peppermint fireice rave meteor
 Screensaver flags: --backdrop night|frost|clear --no-clock --24h --seconds N";
 
 fn runtime_dir() -> Option<PathBuf> {

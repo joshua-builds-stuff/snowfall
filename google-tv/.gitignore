@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+blender/renders/
+blender/*.blend
+blender/*.blend1
