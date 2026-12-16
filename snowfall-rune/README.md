@@ -1,6 +1,13 @@
 # Snowfall (Rune GPU port)
 
-A native, GPU-rendered rewrite of Snowfall in Rust using
+**TL;DR** [Install the Rune GPU download](../README.md#start-on-omarchy) on a Wayland desktop with Vulkan. In the extracted `Snowfall-Rune` folder, run `./snowfall` for the overlay or `./snowfall screensaver` for fullscreen.
+
+<!-- wtfm:revision -->
+> Documents **v1.3.0** (`d523627`) · Doc revision **1** · Updated 2026-12-16
+> Latest change: Separated packaged launcher commands from source builds.
+<!-- /wtfm:revision -->
+
+Snowfall Rune renders on the GPU with Rust,
 [Rune](https://github.com/anomalyco/rune) and its wgpu-backed overlay
 host. It keeps the same preferences file and Linux control socket as
 the C++ Omarchy build.
@@ -29,16 +36,15 @@ the C++ Omarchy build.
 Install Rust (edition 2024), Cargo and Go 1.26.x for the [update helper](../docs/updates.md). The first build needs network access to
 fetch Rune at the pinned revision (or a pre-populated Cargo cache). The
 Linux build loads `libwayland-client.so.0` and `libxkbcommon.so.0` at
-runtime; Vulkan drivers provide the wgpu backend.
+runtime. Vulkan drivers provide the wgpu backend. Run these commands from the repository root.
 
 ```sh
 ./snowfall-rune/build.sh
-# binary and launcher are in ../dist/Snowfall-Rune/
 ./dist/Snowfall-Rune/snowfall
 ./dist/Snowfall-Rune/snowfall screensaver
 ```
 
-`cargo test --offline` exercises the simulation, light choreography,
+From the `snowfall-rune/` source directory, `cargo test --offline` exercises the simulation, light choreography,
 preference packing, Hyprland layout fixtures and failed screensaver startup.
 On an isolated Wayland compositor with layer-shell and Vulkan, run
 `cargo test --offline --test lifecycle -- --include-ignored` to also check
@@ -46,26 +52,34 @@ that a one-second fullscreen saver restores the daemon after normal exit.
 
 ## Controls
 
+Run these examples in the extracted folder. Use `./snowfall menu` to browse all commands. The [scene guide](../docs/usability.md) lists the lights, snow styles and characters. The [launcher reference](linux/README.txt) covers the other controls.
+
 ```sh
-snowfall-rune start             # background desktop overlay
-snowfall-rune screensaver       # fullscreen night screensaver (any input exits)
-snowfall-rune screensaver --backdrop frost
-snowfall-rune screensaver --backdrop clear --no-clock
-snowfall-rune pause | resume | clear
-snowfall-rune santa | party | lights | garland | ledges | sleigh
-snowfall-rune tricks | characters | potato
-snowfall-rune flurries | steady | heavy | blizzard | powder | diamond | globe
-snowfall-rune classic | twinkle | warm | candy | aurora | cascade | rainbow | fireplace | stars | bells | tour
-snowfall-rune quit
+./snowfall start
+./snowfall blizzard
+./snowfall santa
+./snowfall pause
+./snowfall resume
+./snowfall quit
 ```
 
-Use `snowfall-rune screensaver --seconds 10` to test unattended. The duration
+For a fullscreen scene, choose one of these commands.
+
+```sh
+./snowfall screensaver
+./snowfall screensaver --backdrop frost
+./snowfall screensaver --backdrop clear --no-clock
+```
+
+Use `./snowfall screensaver --seconds 10` to test unattended. The duration
 must be positive and can include fractional seconds. The `party` and `santa`
 commands enable the corresponding visitors and start a new visit immediately.
 
 ## Screensaver integration
 
-Install the binary on your `PATH` as `snowfall-rune` (for example a
+The following optional examples assume a command named `snowfall-rune`. Skip them for a manual launch. Check your local idle configuration first. These hooks were not tested in the installation check.
+
+Make the binary available on your `PATH` as `snowfall-rune` (for example a
 symlink in `~/.local/bin`) and put an Omarchy override hook at
 `~/.local/share/omarchy-override/bin/omarchy-launch-screensaver`
 (Omarchy puts that directory ahead of `/usr/share/omarchy/bin` in the
