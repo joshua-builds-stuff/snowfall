@@ -1,19 +1,23 @@
 # Changelog
 
-**TL;DR** [Snowfall 1.2.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) adds an optional Linux GPU overlay and native screensaver. The standard desktop apps and browser screensaver also get rendering and display fixes.
+**TL;DR** [Snowfall 1.3.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.3.0) adds signed automatic updates for the native apps. Users of v1.2.0 and earlier need one manual upgrade.
 
 <!-- wtfm:revision -->
-> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
-> Latest change: Recorded the 1.2.0 release and the new Linux GPU option.
+> Documents **v1.3.0** (`4e5572b`) · Doc revision **4** · Updated 2026-12-16
+> Covers the first release with signed automatic updates.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
 
-### Planned for v1.3.0
+_No notable changes._
+
+## [1.3.0] - 2026-12-16
+
+### Added
 
 - Windows, Apple silicon Macs and both Linux editions check for signed updates at startup and daily. Updates install when you quit and preserve your settings. The offline browser screensaver stays separate.
 - Turn automatic updates off in the Windows or Mac snowflake menu, or use `./snowfall updates off` on Linux.
-- **One manual upgrade is required** for v1.2.0 and earlier. Once v1.3.0 ships, download the matching package and follow the [update guide](docs/updates.md).
+- **One manual upgrade is required** for v1.2.0 and earlier. Download the matching package and follow the [update guide](docs/updates.md).
 
 ## [1.2.0] - 2026-12-16
 

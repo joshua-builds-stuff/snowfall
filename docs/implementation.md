@@ -3,8 +3,8 @@
 **TL;DR** One C++17 engine draws the desktop overlay on all three platforms. The optional Rune build adds a GPU overlay and native Linux screensaver. The browser screensaver runs on all three platforms. Start in `src/snow.hpp` for motion and accumulation or `src/paint.hpp` for artwork. Run the build script for your OS to test the engine and build the app.
 
 <!-- wtfm:revision -->
-> Documents **v1.2.0** (`28bf4f9`) · Doc revision **4** · Updated 2026-12-16
-> Also covers the automatic update work in development.
+> Documents **v1.3.0** (`4e5572b`) · Doc revision **5** · Updated 2026-12-16
+> Includes the one-time upgrade and automatic update controls.
 <!-- /wtfm:revision -->
 
 ## From display to overlay
@@ -82,7 +82,7 @@ Install Go 1.26.x for the native update helper and put `go` on your PATH. See [a
 | macOS 14 or later | Xcode Command Line Tools and a graphical session | Run `./build-mac.sh` then `./test-mac.sh` | Open `dist/Snowfall.app` |
 | Omarchy Linux | C and C++17 compilers, pkgconf, Wayland client headers and scanner, wayland-protocols and nlohmann-json | Run `./build-linux.sh` | In `dist/Snowfall-Omarchy`, run `./snowfall` |
 
-The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher, one native client, its updater and a version marker. Each [Linux download](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) bundles both ARM64 and x86-64.
+The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher, one native client, its updater and a version marker. Each [Linux download](https://github.com/joshua-builds-stuff/snowfall/releases/latest) bundles both ARM64 and x86-64.
 
 On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the same launcher commands as the C++ build.
 
@@ -106,7 +106,7 @@ The cache holds only thin strips at the top and sides. Potato mode draws one thi
 
 ## What was checked
 
-The [pre-release build](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49681420532) passed on Windows, macOS and both Linux architectures. Each Rune job passed 17 unit tests and a failed-start recovery test. The live Vulkan exit test requires an isolated compositor and a GPU. CI skipped it.
+For v1.2.0, the [pre-release build](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49681420532) passed on Windows, macOS and both Linux architectures. Each Rune job passed 17 unit tests and a failed-start recovery test. The live Vulkan exit test requires an isolated compositor and a GPU. CI skipped it.
 
 The table and browser results below describe the earlier v1.1.0 tests.
 

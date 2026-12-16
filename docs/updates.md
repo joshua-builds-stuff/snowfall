@@ -1,10 +1,10 @@
 # Automatic native updates
 
-**v1.2.0 and earlier require one manual upgrade.** The planned v1.3.0 release includes the public verification key. Until it ships with a signed manifest, continue to install updates manually.
+**v1.2.0 and earlier require one manual upgrade.** Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
 
 ## Start using automatic updates
 
-When the first update-enabled release is available, quit Snowfall and install that release once from [GitHub Releases](https://github.com/joshua-builds-stuff/snowfall/releases). Check the release and its publisher before opening it. Keep your existing settings. Use the same edition and architecture you use today.
+Quit Snowfall and install v1.3.0 or later once from [GitHub Releases](https://github.com/joshua-builds-stuff/snowfall/releases). Check the release and its publisher before opening it. Keep your existing settings. Use the same edition and architecture you use today.
 
 | Platform | Where to put it | How to turn updates off or on |
 | --- | --- | --- |
