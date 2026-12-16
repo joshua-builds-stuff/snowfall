@@ -242,6 +242,11 @@ jobs:
           go-version: '1.26.x'
           cache-dependency-path: updater/go.sum
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -254,6 +259,17 @@ jobs:
           cp artifacts/windows-x64/Snowfall.exe release/Snowfall.exe
           cp artifacts/macos-arm64/Snowfall-macOS-arm64.zip release/Snowfall-macOS-arm64.zip
           cp artifacts/screensaver/Snowfall-Screensaver.zip release/Snowfall-Screensaver.zip
+
+          # Ship tracked TV sources and the desktop installer. Android builds
+          # and signs the sideload APK on the user's computer.
+          git archive --format=zip --prefix=Snowfall-GoogleTV/ \
+            --output=release/Snowfall-GoogleTV-source.zip HEAD google-tv 'docs/images/tv-*.webp'
+          unzip -q release/Snowfall-GoogleTV-source.zip -d stage
+          tv=stage/Snowfall-GoogleTV/google-tv
+          test -x "$tv/install-tv.sh"
+          test -x "$tv/gradlew"
+          (cd "$tv" && ./test-installer.sh)
+          (cd "$tv" && java installer/SnowfallInstaller.java --help)
 
           # C++ Omarchy Linux bundle (x86_64 + aarch64)
           install -m 0755 linux/snowfall stage/Snowfall-Omarchy/snowfall
@@ -284,7 +300,8 @@ jobs:
               Snowfall-macOS-arm64.zip \
               Snowfall-Omarchy.tar.gz \
               Snowfall-Rune.tar.gz \
-              Snowfall-Screensaver.zip > SHA256SUMS
+              Snowfall-Screensaver.zip \
+              Snowfall-GoogleTV-source.zip > SHA256SUMS
             sha256sum -c SHA256SUMS
             ls -lh
           )
