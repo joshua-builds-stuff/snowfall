@@ -1,10 +1,10 @@
 # Snowfall
 
-**TL;DR** [Download Snowfall](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0) for Windows 11, macOS or Omarchy Linux. Let snow drift over your windows while you work, or open the separate fullscreen screensaver for a night under the northern lights.
+**TL;DR** [Download Snowfall](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0) for Windows 11, macOS or Omarchy Linux. Let snow drift over your windows while you work, or open the separate fullscreen screensaver for a night under the northern lights.
 
 <!-- wtfm:revision -->
-> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
-> Latest change: Added four downloads and screenshots of the desktop overlay and screensaver.
+> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Added the Rune GPU download and explained how to switch Linux builds.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -21,42 +21,38 @@
 
 ## Download and start
 
-Choose one file from [Snowfall 1.1.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.1.0). Quit an older copy before you start the new one.
+Choose one file from [Snowfall 1.2.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.2.0). Quit an older copy before you start the new one.
 
 | Download | First run | Controls |
 | --- | --- | --- |
-| [Windows 11 x64](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.1.0/Snowfall.exe) | Open `Snowfall.exe`. | Snowflake in the notification area |
-| [macOS 14+ on Apple silicon](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.1.0/Snowfall-macOS-arm64.zip) | Extract the ZIP and open `Snowfall.app`. | Snowflake in the menu bar |
-| [Omarchy on ARM64 or x86-64](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.1.0/Snowfall-Omarchy.tar.gz) | Extract the archive and run `./snowfall` in the folder. | `./snowfall menu` |
-| [Fullscreen screensaver on all three platforms](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.1.0/Snowfall-Screensaver.zip) | Extract all four files together and open `index.html` in a browser. | **Start with GPU** or **Light mode** |
+| [Windows 11 x64](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/Snowfall.exe) | Open `Snowfall.exe`. | Snowflake in the notification area |
+| [macOS 14+ on Apple silicon](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/Snowfall-macOS-arm64.zip) | Extract the ZIP and open `Snowfall.app`. | Snowflake in the menu bar |
+| [Omarchy standard · ARM64 and x86-64](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/Snowfall-Omarchy.tar.gz) | Extract the archive and run `./snowfall` in the folder. | `./snowfall menu` |
+| [Omarchy Rune GPU · ARM64 and x86-64](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/Snowfall-Rune.tar.gz) | With Wayland and Vulkan, extract and run `./snowfall`. | `./snowfall menu` or `./snowfall screensaver` |
+| [Offline browser screensaver on all three platforms](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/Snowfall-Screensaver.zip) | Extract all four files together and open `index.html` in a browser. | **Start with GPU** or **Light mode** |
 
-The Windows executable is unsigned. The Mac bundle has an ad hoc signature and no notarization. Your OS may block it. See the [build instructions](docs/implementation.md) to build locally. [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.1.0/SHA256SUMS) lists the digest of each download.
+The Windows executable is unsigned. The Mac bundle has an ad hoc signature and no notarization. Your OS may block it. See the [build instructions](docs/implementation.md) to build locally. [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/download/v1.2.0/SHA256SUMS) lists the digest of each download.
 
 ### Start on Omarchy
 
-For an update, run `./snowfall quit` in the old folder first. Keep that folder as a backup. The new version reads your existing settings.
+Choose **Omarchy** for software rendering or **Rune** for a Vulkan overlay and native fullscreen screensaver. Both packages include ARM64 and x86-64 binaries. If you are unsure about Vulkan support, start with Omarchy.
 
-In a Hyprland terminal, change to a fresh folder with the archive and checksum file. Run this command to select the Linux checksum.
+To update, run `./snowfall quit` in the old folder. Keep that folder as a backup. Both builds share your settings and control socket. Run one overlay at a time.
 
-`grep "  Snowfall-Omarchy[.]tar[.]gz$" SHA256SUMS > linux.sha256`
-
-Check the archive before extraction.
+Download the archive and `SHA256SUMS` to a fresh folder. Open a terminal there in Hyprland. Set `edition` to `Omarchy` or `Rune` to match your download.
 
 ```sh
-sha256sum -c linux.sha256
+edition=Omarchy
+archive="Snowfall-$edition.tar.gz"
+grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
+  tar -xzf "$archive" &&
+  cd "Snowfall-$edition" &&
+  ./snowfall
 ```
 
-Continue only if you see `Snowfall-Omarchy.tar.gz: OK`.
+Keep the extracted folder together. Use `./snowfall menu` for Walker or the terminal menu. Run `./snowfall quit` to stop.
 
-```sh
-tar -xzf Snowfall-Omarchy.tar.gz
-cd Snowfall-Omarchy
-./snowfall
-```
-
-Keep the extracted folder together. The launcher chooses the right binary for your CPU. Use `./snowfall menu` for Walker or the terminal menu. Run `./snowfall quit` to stop.
-
-For a GPU-accelerated Rust/wgpu Linux overlay and native Wayland fullscreen screensaver (sharing the same preferences and control commands), see [`snowfall-rune`](snowfall-rune/README.md).
+With Rune, try `./snowfall screensaver --seconds 10` for a short preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
 
 ## Pick a scene
 

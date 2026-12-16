@@ -1,44 +1,44 @@
 {
   "docs": {
     "CHANGELOG.md": {
-      "commit": "cb1cac5",
-      "content_hash": "1ff8b362a1a67b78",
-      "last_note": "Recorded the 1.1.0 desktop and screensaver release.",
-      "product_version": "1.1.0",
-      "revision": 2,
-      "updated": "2026-12-15"
+      "commit": "28bf4f9",
+      "content_hash": "6b8b2825523ddc03",
+      "last_note": "Recorded the 1.2.0 release and the new Linux GPU option.",
+      "product_version": "1.2.0",
+      "revision": 3,
+      "updated": "2026-12-16"
     },
     "README.md": {
-      "commit": "cb1cac5",
-      "content_hash": "a4558121cb201f0e",
-      "last_note": "Added four downloads and screenshots of the desktop overlay and screensaver.",
-      "product_version": "1.1.0",
-      "revision": 2,
-      "updated": "2026-12-15"
+      "commit": "28bf4f9",
+      "content_hash": "a4eae7c9f195b2e9",
+      "last_note": "Added the Rune GPU download and explained how to switch Linux builds.",
+      "product_version": "1.2.0",
+      "revision": 3,
+      "updated": "2026-12-16"
     },
     "docs/implementation.md": {
-      "commit": "cb1cac5",
-      "content_hash": "92fa4ed8ffc0106c",
-      "last_note": "Measured renderer CPU cost and documented the WebGL2 and 2D paths.",
-      "product_version": "1.1.0",
-      "revision": 2,
-      "updated": "2026-12-15"
+      "commit": "28bf4f9",
+      "content_hash": "a526732f876ef8ff",
+      "last_note": "Distinguished the Rune renderer from the C++ overlay and recorded test coverage.",
+      "product_version": "1.2.0",
+      "revision": 3,
+      "updated": "2026-12-16"
     },
     "docs/security-audit.md": {
-      "commit": "cb1cac5",
-      "content_hash": "87efc0f41c040769",
-      "last_note": "Checked the four release packages and local screensaver behavior.",
-      "product_version": "1.1.0",
-      "revision": 2,
-      "updated": "2026-12-15"
+      "commit": "28bf4f9",
+      "content_hash": "7e9e61c1c7a8227a",
+      "last_note": "Checked the release workflow and documented five download checksums.",
+      "product_version": "1.2.0",
+      "revision": 3,
+      "updated": "2026-12-16"
     },
     "docs/usability.md": {
-      "commit": "cb1cac5",
-      "content_hash": "63965aff186e7c0c",
-      "last_note": "Added snow and light presets, winter characters and screensaver controls.",
-      "product_version": "1.1.0",
-      "revision": 2,
-      "updated": "2026-12-15"
+      "commit": "28bf4f9",
+      "content_hash": "4c9f702c9edd79b3",
+      "last_note": "Added commands for the packaged Rune screensaver.",
+      "product_version": "1.2.0",
+      "revision": 3,
+      "updated": "2026-12-16"
     }
   },
   "schema": 1

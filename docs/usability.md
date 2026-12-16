@@ -3,8 +3,8 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. To fill the screen with a winter landscape, open the separate screensaver.
 
 <!-- wtfm:revision -->
-> Documents **v1.1.0** (`cb1cac5`) · Doc revision **2** · Updated 2026-12-15
-> Latest change: Added snow and light presets, winter characters and screensaver controls.
+> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Added commands for the packaged Rune screensaver.
 <!-- /wtfm:revision -->
 
 ## Start and stop
@@ -82,7 +82,9 @@ The older `./snowfall lights` command still switches between gentle twinkle and 
 
 If WebGL2 fails or the graphics context disappears, the screensaver switches to Light mode. If the browser declines fullscreen, the scene fills the tab. The page runs offline and starts manually. It does not manage your computer's lock screen.
 
-On Linux with Wayland and Vulkan, the Rust/wgpu [`snowfall-rune`](../snowfall-rune/README.md) build also provides a native fullscreen screensaver (`snowfall-rune screensaver`, with `--backdrop frost` or `--backdrop clear` and an optional clock) alongside GPU-accelerated desktop overlay mode, sharing the same commands and saved preferences.
+### Native screensaver on Linux
+
+With Wayland and Vulkan, open a terminal in the extracted `Snowfall-Rune` folder. Run `./snowfall screensaver` for the night sky or `./snowfall screensaver --backdrop frost --no-clock` for a frosted desktop. Press a key or move the pointer to exit. The [Rune guide](../snowfall-rune/README.md) lists the other options.
 
 ## Check the displays
 
