@@ -200,6 +200,90 @@ jobs:
             dist/Snowfall-Rune/snowfall-update-${{ matrix.arch }}
           if-no-files-found: error
 
+  macos-rune:
+    name: macOS 14+ ARM64 (Rune GPU)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: snowfall-rune
+
+      - name: Clippy and test Rune GPU overlay
+        working-directory: snowfall-rune
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Build and package Snowfall-Rune.app
+        run: |
+          cargo build --manifest-path snowfall-rune/Cargo.toml --locked --release
+          app=dist/Snowfall-Rune.app
+          mkdir -p build/Snowfall.iconset "$app/Contents/MacOS" "$app/Contents/Resources" release
+          clang++ -std=c++17 -O2 -Wall -Wextra -fobjc-arc -mmacosx-version-min=14.0 \
+            -framework Cocoa -framework CoreGraphics -framework Security src/mac.mm -o build/icon-gen
+          build/icon-gen --icons
+          iconutil -c icns build/Snowfall.iconset -o "$app/Contents/Resources/Snowfall.icns"
+          install -m 0755 snowfall-rune/target/release/snowfall-rune "$app/Contents/MacOS/snowfall-rune"
+          cp snowfall-rune/macos/Info.plist "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --deep "$app"
+          "$app/Contents/MacOS/snowfall-rune" --edition
+          ditto -c -k --norsrc --keepParent "$app" release/Snowfall-Rune-macOS-arm64.zip
+
+      - name: Upload Snowfall-Rune-macOS-arm64.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-rune-arm64
+          path: release/Snowfall-Rune-macOS-arm64.zip
+          if-no-files-found: error
+
+  windows-rune:
+    name: Windows 11 x64 (Rune GPU)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: snowfall-rune
+
+      - name: Clippy and test Rune GPU overlay
+        working-directory: snowfall-rune
+        shell: pwsh
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Build and smoke-test Snowfall-Rune-Windows-x64.exe
+        shell: pwsh
+        run: |
+          cargo build --manifest-path snowfall-rune/Cargo.toml --locked --release
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item snowfall-rune/target/release/snowfall-rune.exe release/Snowfall-Rune-Windows-x64.exe
+          $ed = (& release/Snowfall-Rune-Windows-x64.exe --edition).Trim()
+          if ($ed -ne "snowfall-client:rune") { throw "Unexpected edition: $ed" }
+
+      - name: Upload Snowfall-Rune-Windows-x64.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-rune-x64
+          path: release/Snowfall-Rune-Windows-x64.exe
+          if-no-files-found: error
+
   screensaver:
     name: Browser Screensaver
     runs-on: ubuntu-24.04
@@ -233,7 +317,7 @@ jobs:
 
   package:
     name: Package release archives
-    needs: [windows, macos, linux-cpp, linux-rune, screensaver]
+    needs: [windows, macos, linux-cpp, linux-rune, macos-rune, windows-rune, screensaver]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -258,6 +342,8 @@ jobs:
 
           cp artifacts/windows-x64/Snowfall.exe release/Snowfall.exe
           cp artifacts/macos-arm64/Snowfall-macOS-arm64.zip release/Snowfall-macOS-arm64.zip
+          cp artifacts/macos-rune-arm64/Snowfall-Rune-macOS-arm64.zip release/Snowfall-Rune-macOS-arm64.zip
+          cp artifacts/windows-rune-x64/Snowfall-Rune-Windows-x64.exe release/Snowfall-Rune-Windows-x64.exe
           cp artifacts/screensaver/Snowfall-Screensaver.zip release/Snowfall-Screensaver.zip
 
           # Ship tracked TV sources and the desktop installer. Android builds
@@ -300,6 +386,8 @@ jobs:
               Snowfall-macOS-arm64.zip \
               Snowfall-Omarchy.tar.gz \
               Snowfall-Rune.tar.gz \
+              Snowfall-Rune-macOS-arm64.zip \
+              Snowfall-Rune-Windows-x64.exe \
               Snowfall-Screensaver.zip \
               Snowfall-GoogleTV-source.zip > SHA256SUMS
             sha256sum -c SHA256SUMS
@@ -310,6 +398,7 @@ jobs:
         working-directory: updater
         run: |
           grep -Fx "version = \"$(cat VERSION)\"" ../snowfall-rune/Cargo.toml
+          grep -Fq "<key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>" ../snowfall-rune/macos/Info.plist
           go run ./cmd/sign check ../release
 
       - name: Exercise isolated Linux upgrades and rollback for both editions

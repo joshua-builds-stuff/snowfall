@@ -1,36 +1,66 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 mod gpu;
 mod hypr;
+mod platform;
 mod snow;
+mod tray;
 mod updates;
 
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::OpenOptions;
+#[cfg(target_os = "linux")]
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
 use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::net::{UnixDatagram, UnixStream};
+#[cfg(unix)]
+use std::os::unix::net::UnixDatagram;
+#[cfg(target_os = "linux")]
+use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+#[cfg(unix)]
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+#[cfg(any(unix, windows))]
+use std::time::Instant;
+use std::time::Duration;
 
 use rune::{
     App, AppHandle, AppSpec, Cx, Display, DisplayEvent, DisplayTarget, El, ExclusiveZone, KeyEvent,
-    KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec,
-    RunOptions, Tx, WaylandLayer, WindowOptions, WindowSpec, effect, el, text,
+    KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlayPlacement,
+    OverlaySpec, RunOptions, Tx, WaylandLayer, WindowOptions, WindowSpec, effect, el, text,
 };
 
 use crate::gpu::{EFFECT_SLOT, OverlayState, SharedConfig, SnowCompositor};
-use crate::hypr::Snapshot;
+#[cfg(not(target_os = "linux"))]
+use crate::platform::DesktopSnapshot;
+use crate::platform::DisplayGeom;
 use crate::snow::{Backdrop, LIGHT_MODES, Options, WEATHER_MODES};
 
-type Displays = std::collections::BTreeMap<Option<rune::DisplayId>, OverlayHandle<OverlayState>>;
-type Handles = Arc<Mutex<Displays>>;
+pub(crate) type Displays =
+    std::collections::BTreeMap<Option<rune::DisplayId>, OverlayHandle<OverlayState>>;
+pub(crate) type Handles = Arc<Mutex<Displays>>;
 
+#[cfg(unix)]
 static SIGNAL_STOP: AtomicBool = AtomicBool::new(false);
+#[cfg(unix)]
 static SIGNAL_PIPE_WR: AtomicI32 = AtomicI32::new(-1);
 
+#[cfg(unix)]
 extern "C" fn on_signal(_: libc::c_int) {
     SIGNAL_STOP.store(true, Ordering::Relaxed);
     let fd = SIGNAL_PIPE_WR.load(Ordering::Acquire);
@@ -42,14 +72,33 @@ extern "C" fn on_signal(_: libc::c_int) {
     }
 }
 
+#[cfg(unix)]
 fn make_pipe() -> Option<(OwnedFd, OwnedFd)> {
     let mut fds = [0 as libc::c_int; 2];
-    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+    #[cfg(target_os = "linux")]
+    let rc = unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) };
+    #[cfg(not(target_os = "linux"))]
+    let rc = unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            -1
+        } else {
+            for &fd in &fds {
+                let _ = libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                let flags = libc::fcntl(fd, libc::F_GETFL);
+                if flags >= 0 {
+                    let _ = libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                }
+            }
+            0
+        }
+    };
+    if rc != 0 {
         return None;
     }
     unsafe { Some((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))) }
 }
 
+#[cfg(unix)]
 fn drain_fd(fd: libc::c_int) {
     let mut buf = [0u8; 64];
     loop {
@@ -60,6 +109,7 @@ fn drain_fd(fd: libc::c_int) {
     }
 }
 
+#[cfg(unix)]
 fn wake_fd(fd: libc::c_int) {
     if fd >= 0 {
         let b = [1u8; 1];
@@ -97,30 +147,13 @@ Weather presets: flurries steady heavy blizzard powder diamond globe insane
 Light presets:   classic twinkle warm candy aurora cascade rainbow fireplace stars bells tour cyber peppermint fireice rave meteor
 Screensaver flags: --backdrop night|frost|clear --no-clock --24h --seconds N";
 
-fn runtime_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-}
-
+#[cfg(unix)]
 fn socket_path() -> Option<PathBuf> {
-    runtime_dir().map(|p| p.join("snowfall.sock"))
-}
-
-fn settings_path() -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|s| !s.is_empty())
-                .map(|h| PathBuf::from(h).join(".config"))
-        });
-    config.map(|c| c.join("snowfall").join("settings"))
+    platform::runtime_dir().map(|p| p.join("snowfall.sock"))
 }
 
 fn load_options() -> Options {
-    let Some(path) = settings_path() else {
+    let Some(path) = platform::settings_path() else {
         return Options::default();
     };
     let Ok(text) = fs::read_to_string(&path) else {
@@ -130,8 +163,10 @@ fn load_options() -> Options {
     Options::from_settings(&text, extra.as_deref())
 }
 
-fn save_options(opt: Options) {
-    let Some(path) = settings_path() else { return };
+pub(crate) fn save_options(opt: Options) {
+    let Some(path) = platform::settings_path() else {
+        return;
+    };
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
     }
@@ -146,6 +181,7 @@ fn save_options(opt: Options) {
     }
 }
 
+#[cfg(unix)]
 fn status_running() -> bool {
     let Some(addr) = socket_path() else {
         return false;
@@ -156,6 +192,12 @@ fn status_running() -> bool {
     sock.connect(&addr).is_ok()
 }
 
+#[cfg(windows)]
+fn status_running() -> bool {
+    platform::win_impl::status_running()
+}
+
+#[cfg(unix)]
 fn send_command(cmd: &str) -> bool {
     let Some(addr) = socket_path() else {
         return false;
@@ -167,6 +209,11 @@ fn send_command(cmd: &str) -> bool {
         return false;
     }
     sock.send(cmd.as_bytes()).is_ok()
+}
+
+#[cfg(windows)]
+fn send_command(cmd: &str) -> bool {
+    platform::win_impl::send_command(cmd)
 }
 
 fn host_init() {}
@@ -182,13 +229,12 @@ fn overlay_poll(state: &mut OverlayState, _now: f64, tx: &mut Tx) -> bool {
     if !state.screensaver || !state.show_clock {
         return state.slow_animation;
     }
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
-    let minute = now.div_euclid(60);
+    let minute = platform::local_clock_minute();
     if minute == state.clock_minute {
         return state.slow_animation;
     }
     state.clock_minute = minute;
-    let (time, date) = gpu::format_local_clock_at(now, state.clock_24h);
+    let (time, date) = platform::format_local_clock(state.clock_24h);
     let changed = state.clock_time != time || state.clock_date != date;
     if changed {
         state.clock_time = time;
@@ -201,6 +247,7 @@ fn request_quit(state: &mut OverlayState, tx: &mut Tx) {
     if let Ok(mut cfg) = state.shared.lock() {
         cfg.quit_requested = true;
     }
+    #[cfg(unix)]
     wake_fd(SIGNAL_PIPE_WR.load(Ordering::Acquire));
     tx.quit();
 }
@@ -278,14 +325,15 @@ fn overlay_view(state: &OverlayState, _cx: &mut Cx<OverlayState>) -> El {
     root
 }
 
-fn wake_all(handles: &Handles) {
+pub(crate) fn wake_all(handles: &Handles) {
     let Ok(list) = handles.lock() else { return };
     for handle in list.values() {
         handle.update(|_, _| {});
     }
 }
 
-fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
+#[cfg(target_os = "linux")]
+fn resolve_output_name(display: &Display, snapshot: &hypr::Snapshot) -> String {
     // Wayland supplies the connector name directly. A newly connected
     // monitor may still be missing from the latest Hyprland snapshot.
     if let Some(name) = display.name.as_deref().filter(|s| !s.is_empty()) {
@@ -321,9 +369,20 @@ fn resolve_output_name(display: &Display, snapshot: &Snapshot) -> String {
     format!("DISPLAY-{}", display.position.0)
 }
 
+#[cfg(not(target_os = "linux"))]
+fn resolve_output_name(display: &Display, _snapshot: &DesktopSnapshot) -> String {
+    if let Some(name) = display.name.as_deref().filter(|s| !s.is_empty()) {
+        return name.to_owned();
+    }
+    if let Some(raw) = display.id.as_ref().and_then(rune::DisplayId::raw) {
+        return format!("DISPLAY-{raw}");
+    }
+    format!("DISPLAY-{}", display.position.0)
+}
+
 /// Apply a daemon command. Temporary screensaver hiding is independent of
 /// the user's pause setting, while `resume` also recovers from any stuck saver state.
-fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
+pub(crate) fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
     if let Some((verb, arg)) = cmd.split_once(' ') {
         let Ok(pid) = arg.trim().parse::<u32>() else {
             return false;
@@ -384,6 +443,7 @@ fn apply_command(cfg: &mut SharedConfig, cmd: &str) -> bool {
     true
 }
 
+#[cfg(unix)]
 fn poll_wait(fds: &mut [libc::pollfd], timeout_ms: i32) -> bool {
     loop {
         let rc = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
@@ -396,6 +456,7 @@ fn poll_wait(fds: &mut [libc::pollfd], timeout_ms: i32) -> bool {
     }
 }
 
+#[cfg(unix)]
 fn spawn_control_thread(
     sock: Arc<UnixDatagram>,
     shared: Arc<Mutex<SharedConfig>>,
@@ -509,6 +570,80 @@ fn spawn_control_thread(
     });
 }
 
+#[cfg(windows)]
+fn spawn_win_control_thread(
+    sock: Arc<std::net::UdpSocket>,
+    token: String,
+    shared: Arc<Mutex<SharedConfig>>,
+    handles: Handles,
+    app: AppHandle<()>,
+    stop: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 256];
+        let mut last_prune = Instant::now();
+        while !stop.load(Ordering::Relaxed) && !platform::win_impl::ctrl_stopped() {
+            if last_prune.elapsed() >= Duration::from_millis(500) {
+                last_prune = Instant::now();
+                if let Ok(mut cfg) = shared.lock() {
+                    let pruned = cfg.prune_dead_savers();
+                    let visible = !cfg.hidden_by_user();
+                    drop(cfg);
+                    if pruned && visible {
+                        wake_all(&handles);
+                    }
+                }
+            }
+            match sock.recv_from(&mut buf) {
+                Ok((n, peer)) => {
+                    let text = String::from_utf8_lossy(&buf[..n]);
+                    let Some((tok, rest)) = text.trim().split_once(' ') else {
+                        continue;
+                    };
+                    if !platform::win_impl::constant_time_eq(tok.as_bytes(), token.as_bytes()) {
+                        continue;
+                    }
+                    let cmd = rest.trim();
+                    if cmd == "ping" {
+                        let _ = sock.send_to(b"ok", peer);
+                        continue;
+                    }
+                    if cmd == "quit" {
+                        let _ = sock.send_to(b"ok", peer);
+                        app.quit();
+                        return;
+                    }
+                    let updated = {
+                        let mut cfg = shared.lock().unwrap();
+                        cfg.prune_dead_savers();
+                        let previous = cfg.options;
+                        if !apply_command(&mut cfg, cmd) {
+                            continue;
+                        }
+                        (previous != cfg.options).then_some(cfg.options)
+                    };
+                    let _ = sock.send_to(b"ok", peer);
+                    if let Some(options) = updated {
+                        save_options(options);
+                    }
+                    wake_all(&handles);
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) => {}
+                Err(_) => {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
 fn is_relevant_hypr_event(line: &str) -> bool {
     let event = line.split(">>").next().unwrap_or(line).trim();
     matches!(
@@ -535,11 +670,12 @@ fn is_relevant_hypr_event(line: &str) -> bool {
     )
 }
 
+#[cfg(target_os = "linux")]
 fn run_hypr_scan(
     sock_path: &Path,
     shared: &Arc<Mutex<SharedConfig>>,
     handles: &Handles,
-    last: &mut Option<Snapshot>,
+    last: &mut Option<hypr::Snapshot>,
     warned: &mut bool,
 ) {
     match hypr::scan(sock_path) {
@@ -563,7 +699,7 @@ fn run_hypr_scan(
             }
             if last.is_some() {
                 if let Ok(mut cfg) = shared.lock() {
-                    cfg.snapshot = Snapshot::default();
+                    cfg.snapshot = hypr::Snapshot::default();
                     cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
                 }
                 *last = None;
@@ -573,6 +709,7 @@ fn run_hypr_scan(
     }
 }
 
+#[cfg(target_os = "linux")]
 fn poll_hypr(
     shutdown_rd: &OwnedFd,
     notify_rd: &mut Option<OwnedFd>,
@@ -616,6 +753,7 @@ fn poll_hypr(
     Some((notified, fds[2].revents))
 }
 
+#[cfg(target_os = "linux")]
 fn spawn_hypr_scanner(
     shared: Arc<Mutex<SharedConfig>>,
     handles: Handles,
@@ -632,7 +770,7 @@ fn spawn_hypr_scanner(
         (cfg.snapshot.clone(), cfg.snapshot_seq > 0)
     };
     std::thread::spawn(move || {
-        let mut last: Option<Snapshot> = if had_initial { Some(initial) } else { None };
+        let mut last: Option<hypr::Snapshot> = if had_initial { Some(initial) } else { None };
         let mut warned = false;
         let mut event_stream: Option<UnixStream> = None;
         let mut line_buf: Vec<u8> = Vec::with_capacity(4096);
@@ -742,6 +880,54 @@ fn spawn_hypr_scanner(
     });
 }
 
+#[cfg(not(target_os = "linux"))]
+fn spawn_native_scanner(
+    shared: Arc<Mutex<SharedConfig>>,
+    handles: Handles,
+    stop: Arc<AtomicBool>,
+) {
+    let (initial, had_initial) = {
+        let cfg = shared.lock().unwrap();
+        (cfg.snapshot.clone(), cfg.snapshot_seq > 0)
+    };
+    std::thread::spawn(move || {
+        let mut last: Option<DesktopSnapshot> = if had_initial { Some(initial) } else { None };
+        while !stop.load(Ordering::Relaxed) {
+            #[cfg(unix)]
+            if SIGNAL_STOP.load(Ordering::Relaxed) {
+                break;
+            }
+            #[cfg(windows)]
+            if platform::win_impl::ctrl_stopped() {
+                break;
+            }
+            let hidden = shared
+                .lock()
+                .map(|mut cfg| {
+                    let pruned = cfg.prune_dead_savers();
+                    let h = cfg.hidden_by_user();
+                    if pruned && !h {
+                        wake_all(&handles);
+                    }
+                    h
+                })
+                .unwrap_or(true);
+            if !hidden
+                && let Some(snap) = platform::scan_native_desktop()
+                && last.as_ref() != Some(&snap)
+            {
+                if let Ok(mut cfg) = shared.lock() {
+                    cfg.snapshot = snap.clone();
+                    cfg.snapshot_seq = cfg.snapshot_seq.wrapping_add(1);
+                }
+                last = Some(snap);
+                wake_all(&handles);
+            }
+            std::thread::sleep(platform::NATIVE_SCAN_INTERVAL);
+        }
+    });
+}
+
 fn register(
     handles: &Handles,
     display: &Display,
@@ -765,6 +951,12 @@ fn make_overlay(
     let name = resolve_output_name(display, &shared.lock().unwrap().snapshot);
     let lw = (display.size.0 as f32 / display.scale.max(0.1) as f32).max(1.0);
     let lh = (display.size.1 as f32 / display.scale.max(0.1) as f32).max(1.0);
+    let geom = DisplayGeom {
+        id: display.id.as_ref().and_then(rune::DisplayId::raw),
+        position: display.position,
+        phys_size: display.size,
+        scale: display.scale.max(0.1),
+    };
     let target = display
         .id
         .clone()
@@ -783,6 +975,11 @@ fn make_overlay(
     let options = OverlayOptions {
         display: target,
         placement: Some(OverlayPlacement::FullScreen),
+        level: if screensaver {
+            OverlayLevel::AboveOverlays
+        } else {
+            OverlayLevel::Status
+        },
         input: if screensaver {
             OverlayInput::All
         } else {
@@ -805,6 +1002,7 @@ fn make_overlay(
         })
         .compositor(SnowCompositor::new(
             name,
+            geom,
             lw as f64,
             lh as f64,
             seed,
@@ -815,13 +1013,22 @@ fn make_overlay(
     (spec, state)
 }
 
+#[cfg(unix)]
+type ControlChannel = Arc<UnixDatagram>;
+
+#[cfg(windows)]
+struct ControlChannel {
+    sock: Arc<std::net::UdpSocket>,
+    token: String,
+}
+
 fn run_gui(
     screensaver: bool,
     backdrop: Backdrop,
     show_clock: bool,
     clock_24h: bool,
     seconds: Option<Duration>,
-    control: Option<Arc<UnixDatagram>>,
+    control: Option<ControlChannel>,
 ) -> i32 {
     let options = load_options();
     let shared = Arc::new(Mutex::new(SharedConfig::new(
@@ -829,13 +1036,22 @@ fn run_gui(
         screensaver,
         backdrop,
     )));
-    if backdrop != Backdrop::Night
-        && let Some(sock_path) = hypr::socket_path()
-        && let Some(snapshot) = hypr::scan(&sock_path)
-        && let Ok(mut cfg) = shared.lock()
-    {
-        cfg.snapshot = snapshot;
-        cfg.snapshot_seq = 1;
+    if backdrop != Backdrop::Night {
+        #[cfg(target_os = "linux")]
+        if let Some(sock_path) = hypr::socket_path()
+            && let Some(snapshot) = hypr::scan(&sock_path)
+            && let Ok(mut cfg) = shared.lock()
+        {
+            cfg.snapshot = snapshot;
+            cfg.snapshot_seq = 1;
+        }
+        #[cfg(not(target_os = "linux"))]
+        if let Some(snapshot) = platform::scan_native_desktop()
+            && let Ok(mut cfg) = shared.lock()
+        {
+            cfg.snapshot = snapshot;
+            cfg.snapshot_seq = 1;
+        }
     }
 
     let handles_in: Handles = Arc::new(Mutex::new(Displays::new()));
@@ -843,25 +1059,35 @@ fn run_gui(
     let shared_in = shared;
     let stop_in = stop.clone();
 
-    let Some((sig_rd, sig_wr)) = make_pipe() else {
-        eprintln!("Failed to create signal pipe.");
-        return 1;
-    };
-    let Some((shutdown_rd, shutdown_wr)) = make_pipe() else {
-        eprintln!("Failed to create shutdown pipe.");
-        return 1;
-    };
-    SIGNAL_STOP.store(false, Ordering::Relaxed);
-    SIGNAL_PIPE_WR.store(sig_wr.as_raw_fd(), Ordering::Release);
+    #[cfg(not(target_os = "linux"))]
+    let tray_holder: Arc<Mutex<Option<Arc<rune::tray::Tray>>>> = Arc::new(Mutex::new(None));
+    #[cfg(not(target_os = "linux"))]
+    let tray_holder_in = tray_holder.clone();
 
-    unsafe {
-        libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
+    #[cfg(unix)]
+    let (sig_rd, sig_wr, shutdown_rd_outer, shutdown_wr) = {
+        let Some((sig_rd, sig_wr)) = make_pipe() else {
+            eprintln!("Failed to create signal pipe.");
+            return 1;
+        };
+        let Some((shutdown_rd, shutdown_wr)) = make_pipe() else {
+            eprintln!("Failed to create shutdown pipe.");
+            return 1;
+        };
+        SIGNAL_STOP.store(false, Ordering::Relaxed);
+        SIGNAL_PIPE_WR.store(sig_wr.as_raw_fd(), Ordering::Release);
+        unsafe {
+            libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
+            libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
+        }
+        (sig_rd, sig_wr, shutdown_rd, shutdown_wr)
     };
+
+    #[cfg(windows)]
+    platform::win_impl::install_ctrl_handler();
 
     // Rune otherwise exits the process directly, skipping saver-end and socket cleanup.
     rune::orderly_exit();
-    let shutdown_rd_outer = shutdown_rd;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         rune::try_run_windows_with_args(RunOptions { accessory: true }, [], move |displays| {
             let mut app =
@@ -895,46 +1121,88 @@ fn run_gui(
                     });
                     register(&outputs, display, handle, screensaver);
                 }
-                // Layer-shell reconfigures the surface on geometry changes.
-                DisplayEvent::Changed(_) => {}
-            });
-            let want_hypr = backdrop != Backdrop::Night && hypr::socket_path().is_some();
-            let (notify_rd, hypr_notify_wr) = if want_hypr && control.is_some() {
-                match make_pipe() {
-                    Some((rd, wr)) => (Some(rd), Some(Arc::new(wr))),
-                    None => (None, None),
+                DisplayEvent::Changed(_) => {
+                    #[cfg(not(target_os = "linux"))]
+                    wake_all(&outputs);
                 }
-            } else {
-                (None, None)
-            };
+            });
+
+            #[cfg(not(target_os = "linux"))]
+            if !screensaver
+                && let Some(tray) =
+                    tray::create_tray(shared_in.clone(), handles_in.clone(), app_handle.clone())
+                && let Ok(mut guard) = tray_holder_in.lock()
+            {
+                *guard = Some(tray);
+            }
 
             // Standalone idle hooks have no daemon control thread.
             if screensaver && !status_running() {
                 updates::check();
             }
-            if let Some(sock) = control
-                && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+
+            #[cfg(unix)]
             {
-                spawn_control_thread(
-                    sock,
-                    shared_in.clone(),
-                    handles_in.clone(),
-                    app_handle.clone(),
-                    stop_in.clone(),
-                    sd_rd,
-                    hypr_notify_wr,
-                );
+                #[cfg(target_os = "linux")]
+                let want_hypr = backdrop != Backdrop::Night && hypr::socket_path().is_some();
+                #[cfg(target_os = "linux")]
+                let (notify_rd, hypr_notify_wr) = if want_hypr && control.is_some() {
+                    match make_pipe() {
+                        Some((rd, wr)) => (Some(rd), Some(Arc::new(wr))),
+                        None => (None, None),
+                    }
+                } else {
+                    (None, None)
+                };
+                #[cfg(not(target_os = "linux"))]
+                let hypr_notify_wr: Option<Arc<OwnedFd>> = None;
+
+                if let Some(sock) = control
+                    && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+                {
+                    spawn_control_thread(
+                        sock,
+                        shared_in.clone(),
+                        handles_in.clone(),
+                        app_handle.clone(),
+                        stop_in.clone(),
+                        sd_rd,
+                        hypr_notify_wr,
+                    );
+                }
+                #[cfg(target_os = "linux")]
+                if want_hypr
+                    && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+                {
+                    spawn_hypr_scanner(
+                        shared_in.clone(),
+                        handles_in.clone(),
+                        stop_in.clone(),
+                        sd_rd,
+                        notify_rd,
+                    );
+                }
+                #[cfg(not(target_os = "linux"))]
+                if backdrop != Backdrop::Night {
+                    spawn_native_scanner(shared_in.clone(), handles_in.clone(), stop_in.clone());
+                }
             }
-            if want_hypr
-                && let Ok(sd_rd) = shutdown_rd_outer.try_clone()
+
+            #[cfg(windows)]
             {
-                spawn_hypr_scanner(
-                    shared_in.clone(),
-                    handles_in.clone(),
-                    stop_in.clone(),
-                    sd_rd,
-                    notify_rd,
-                );
+                if let Some(ctrl) = control {
+                    spawn_win_control_thread(
+                        ctrl.sock,
+                        ctrl.token,
+                        shared_in.clone(),
+                        handles_in.clone(),
+                        app_handle.clone(),
+                        stop_in.clone(),
+                    );
+                }
+                if backdrop != Backdrop::Night {
+                    spawn_native_scanner(shared_in.clone(), handles_in.clone(), stop_in.clone());
+                }
             }
 
             if let Some(duration) = seconds {
@@ -945,6 +1213,7 @@ fn run_gui(
                 });
             }
 
+            #[cfg(unix)]
             if let Ok(sd_rd) = shutdown_rd_outer.try_clone() {
                 let app_handle = app_handle.clone();
                 let stop = stop_in.clone();
@@ -983,6 +1252,24 @@ fn run_gui(
                 });
             }
 
+            #[cfg(windows)]
+            {
+                let app_handle = app_handle.clone();
+                let stop = stop_in.clone();
+                let shared = shared_in.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        if platform::win_impl::ctrl_stopped()
+                            || shared.lock().map(|cfg| cfg.quit_requested).unwrap_or(false)
+                        {
+                            app_handle.quit();
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                });
+            }
+
             vec![
                 WindowSpec::from_app("snowfall-host", app)
                     .options(WindowOptions::default().transparent(true).visible(false)),
@@ -991,13 +1278,22 @@ fn run_gui(
     }));
 
     stop.store(true, Ordering::Relaxed);
-    drop(shutdown_wr);
-    unsafe {
-        libc::signal(libc::SIGINT, libc::SIG_DFL);
-        libc::signal(libc::SIGTERM, libc::SIG_DFL);
+    #[cfg(not(target_os = "linux"))]
+    if let Ok(mut guard) = tray_holder.lock() {
+        *guard = None;
     }
-    SIGNAL_PIPE_WR.store(-1, Ordering::Release);
-    drop(sig_wr);
+    #[cfg(unix)]
+    {
+        drop(shutdown_wr);
+        unsafe {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            libc::signal(libc::SIGTERM, libc::SIG_DFL);
+        }
+        SIGNAL_PIPE_WR.store(-1, Ordering::Release);
+        drop(sig_wr);
+    }
+    #[cfg(windows)]
+    platform::win_impl::clear_ctrl_handler();
 
     match result {
         Ok(Ok(())) => 0,
@@ -1009,13 +1305,14 @@ fn run_gui(
     }
 }
 
+#[cfg(unix)]
 fn start_background() -> i32 {
     if status_running() {
         println!("Snowfall is running. Use `snowfall-rune pause` or `snowfall-rune quit`.");
         return 0;
     }
-    let Some(runtime) = runtime_dir() else {
-        eprintln!("Run inside your Linux desktop session.");
+    let Some(runtime) = platform::runtime_dir() else {
+        eprintln!("Run inside your desktop session.");
         return 1;
     };
     let log_path = runtime.join("snowfall.log");
@@ -1068,18 +1365,24 @@ fn start_background() -> i32 {
         return 0;
     }
     if let Ok(content) = fs::read_to_string(&log_path) {
-        eprint!("{}", content);
+        eprint!("{content}");
     }
     1
 }
 
+#[cfg(windows)]
+fn start_background() -> i32 {
+    platform::win_impl::start_background()
+}
+
+#[cfg(unix)]
 fn run_daemon() -> i32 {
-    let Some(runtime) = runtime_dir() else {
-        eprintln!("Run inside your Linux desktop session.");
+    let Some(runtime) = platform::runtime_dir() else {
+        eprintln!("Run inside your desktop session.");
         return 1;
     };
     let Some(path) = socket_path() else {
-        eprintln!("Run inside your Linux desktop session.");
+        eprintln!("Run inside your desktop session.");
         return 1;
     };
     let lock_path = runtime.join("snowfall.sock.lock");
@@ -1108,6 +1411,25 @@ fn run_daemon() -> i32 {
     let sock = Arc::new(sock);
     let code = run_gui(false, Backdrop::Clear, false, false, None, Some(sock));
     let _ = fs::remove_file(&path);
+    code
+}
+
+#[cfg(windows)]
+fn run_daemon() -> i32 {
+    let Some(_guard) = platform::win_impl::acquire_single_instance() else {
+        eprintln!("Cannot lock Snowfall. Is it already running?");
+        return 1;
+    };
+    let Some(ctl) = platform::win_impl::WinControl::bind() else {
+        eprintln!("Snowfall control socket failed.");
+        return 1;
+    };
+    let channel = ControlChannel {
+        sock: ctl.sock.clone(),
+        token: ctl.token.clone(),
+    };
+    let code = run_gui(false, Backdrop::Clear, false, false, None, Some(channel));
+    drop(ctl);
     code
 }
 
@@ -1190,11 +1512,18 @@ fn run_screensaver(args: &[String]) -> i32 {
 }
 
 fn main() {
-    unsafe {
-        libc::setlocale(libc::LC_TIME, c"".as_ptr());
-    }
-    let args: Vec<String> = std::env::args().collect();
-    let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("help");
+    platform::init_process();
+    // macOS LaunchServices may pass `-psn_0_...` when launching an app bundle.
+    let args: Vec<String> = std::env::args()
+        .enumerate()
+        .filter(|(i, a)| *i == 0 || !a.starts_with("-psn_"))
+        .map(|(_, a)| a)
+        .collect();
+    let no_explicit_cmd = args.len() <= 1;
+    let cmd = args
+        .get(1)
+        .map(String::as_str)
+        .unwrap_or(platform::default_command_when_no_args());
     let code = match cmd {
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
@@ -1204,15 +1533,16 @@ fn main() {
             println!("snowfall-client:rune");
             0
         }
-        "run" => run_daemon(),
-        "start" => start_background(),
-        "status" => {
-            if status_running() {
+        "run" => {
+            if no_explicit_cmd && status_running() {
+                let _ = send_command("resume");
                 0
             } else {
-                1
+                run_daemon()
             }
         }
+        "start" => start_background(),
+        "status" => i32::from(!status_running()),
         "screensaver" | "saver" => run_screensaver(&args[2..]),
         "pause" | "resume" | "clear" | "santa" | "lights" | "garland" | "ledges" | "sleigh"
         | "tricks" | "characters" | "potato" | "party" | "quit" => {
@@ -1306,7 +1636,16 @@ mod tests {
 
     #[test]
     fn prune_dead_savers_removes_exited_pids() {
-        let mut child = Command::new("/bin/sh").args(["-c", "exit 0"]).spawn().unwrap();
+        #[cfg(unix)]
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "exit 0"])
+            .spawn()
+            .unwrap();
+        #[cfg(windows)]
+        let mut child = std::process::Command::new("cmd")
+            .args(["/C", "exit 0"])
+            .spawn()
+            .unwrap();
         let dead_pid = child.id();
         let _ = child.wait();
         let live_pid = std::process::id();
@@ -1340,9 +1679,10 @@ mod tests {
         assert!(!cfg.paused);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn resolve_output_name_handles_rotated_transform() {
-        let snap = Snapshot {
+        let snap = hypr::Snapshot {
             monitors: vec![
                 crate::hypr::Monitor {
                     id: 1,

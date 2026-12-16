@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::wgpu;
 
-use crate::hypr::{self, Snapshot};
+use crate::platform::{self, DesktopSnapshot, DisplayGeom};
 use crate::snow::{Backdrop, Ledge, Options, Rgb, Storm, christmas_light};
 
 pub const EFFECT_SLOT: u32 = 1;
@@ -83,7 +83,7 @@ pub struct SharedConfig {
     pub clear_seq: u64,
     pub sleigh_seq: u64,
     pub party_seq: u64,
-    pub snapshot: Snapshot,
+    pub snapshot: DesktopSnapshot,
     pub snapshot_seq: u64,
     pub quit_requested: bool,
 }
@@ -102,13 +102,7 @@ impl SharedConfig {
             return false;
         }
         let before = self.saver_pids.len();
-        self.saver_pids.retain(|&pid| {
-            if pid == 0 {
-                return false;
-            }
-            let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
-            rc == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-        });
+        self.saver_pids.retain(|&pid| platform::pid_alive(pid));
         self.sync_saver_active();
         self.saver_pids.len() != before
     }
@@ -125,7 +119,7 @@ impl SharedConfig {
             clear_seq: 0,
             sleigh_seq: 0,
             party_seq: 0,
-            snapshot: Snapshot::default(),
+            snapshot: DesktopSnapshot::default(),
             snapshot_seq: 0,
             quit_requested: false,
         }
@@ -153,10 +147,9 @@ impl OverlayState {
         clock_24h: bool,
         shared: Arc<Mutex<SharedConfig>>,
     ) -> Self {
-        let now = unsafe { libc::time(std::ptr::null_mut()) };
-        let clock_minute = now.div_euclid(60);
+        let clock_minute = platform::local_clock_minute();
         let (clock_time, clock_date) = if screensaver && show_clock {
-            format_local_clock_at(now, clock_24h)
+            platform::format_local_clock(clock_24h)
         } else {
             (String::new(), String::new())
         };
@@ -173,41 +166,6 @@ impl OverlayState {
             shared,
         }
     }
-}
-
-pub fn format_local_clock_at(now: libc::time_t, clock_24h: bool) -> (String, String) {
-    // Use libc::localtime_r so we have zero extra date/time crates.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe {
-        libc::localtime_r(&now, &mut tm);
-    }
-    let mut tbuf = [0u8; 32];
-    let mut dbuf = [0u8; 64];
-    let fmt = if clock_24h { c"%H:%M" } else { c"%I:%M %p" };
-    let tlen = unsafe {
-        libc::strftime(
-            tbuf.as_mut_ptr() as *mut libc::c_char,
-            tbuf.len(),
-            fmt.as_ptr(),
-            &tm,
-        )
-    };
-    let dlen = unsafe {
-        libc::strftime(
-            dbuf.as_mut_ptr() as *mut libc::c_char,
-            dbuf.len(),
-            c"%A, %B %-d".as_ptr(),
-            &tm,
-        )
-    };
-    let time_raw = String::from_utf8_lossy(&tbuf[..tlen]);
-    let time_s = if clock_24h {
-        time_raw.to_string()
-    } else {
-        time_raw.trim_start_matches('0').to_string()
-    };
-    let date_s = String::from_utf8_lossy(&dbuf[..dlen]).to_string();
-    (time_s, date_s)
 }
 
 struct GarlandEdge {
@@ -983,6 +941,7 @@ fn push_weather(out: &mut Vec<Prim>, storm: &Storm, intensity: u8, potato: bool)
 
 pub struct SnowCompositor {
     output_name: String,
+    geom: DisplayGeom,
     shared: Arc<Mutex<SharedConfig>>,
     storm: Storm,
     pipelines: Option<Pipelines>,
@@ -1004,6 +963,7 @@ pub struct SnowCompositor {
 impl SnowCompositor {
     pub fn new(
         output_name: String,
+        geom: DisplayGeom,
         width: f64,
         height: f64,
         seed: u64,
@@ -1029,6 +989,7 @@ impl SnowCompositor {
         }
         Self {
             output_name,
+            geom,
             shared,
             storm,
             pipelines: None,
@@ -1111,12 +1072,15 @@ impl Compositor<OverlayState> for SnowCompositor {
         if let Some((seq, snap)) = snap_opt {
             self.last_snap_seq = seq;
             snapshot_changed = true;
-            let l = hypr::layout(
+            let mut geom = self.geom;
+            geom.phys_size = f.size;
+            geom.scale = f64::from(scale);
+            let l = platform::compute_layout(
                 &snap,
                 &self.output_name,
+                geom,
                 lw as f64,
                 lh as f64,
-                screensaver,
                 screensaver,
             );
             self.covered = !screensaver && l.hidden;
