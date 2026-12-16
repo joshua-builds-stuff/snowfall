@@ -1,10 +1,10 @@
 # Snowfall
 
-**TL;DR** [Download Snowfall](https://github.com/joshua-builds-stuff/snowfall/releases/latest) for Windows 11, macOS or Omarchy Linux. Let snow drift over your windows while you work, or open the separate fullscreen screensaver for a night under the northern lights.
+**TL;DR** [Download Snowfall](#download-and-start) for [Windows 11](#windows-11), [macOS](#macos) or [Omarchy Linux](#start-on-omarchy). Let snow drift over your windows while you work, or open the [offline screensaver](#offline-browser-screensaver) for a night under the northern lights.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`4e5572b`) · Doc revision **5** · Updated 2026-12-16
-> Includes the one-time upgrade and automatic update controls.
+> Documents **v1.3.0** (`d523627`) · Doc revision **6** · Updated 2026-12-16
+> Latest change: Added installation steps for each platform and the offline screensaver.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -21,42 +21,80 @@
 
 ## Download and start
 
-Choose one file from [the latest Snowfall release](https://github.com/joshua-builds-stuff/snowfall/releases/latest). Quit an older copy before you start the new one.
+Use your regular account. Quit any older copy first. Keep the old copy as a backup. **Coming from v1.2.0 or earlier?** Follow these steps once to get [automatic updates](#automatic-updates).
 
-| Download | First run | Controls |
+| Install guide | Download | Choose this for |
 | --- | --- | --- |
-| [Windows 11 x64](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | Open `Snowfall.exe`. | Snowflake in the notification area |
-| [macOS 14+ on Apple silicon](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Extract the ZIP and open `Snowfall.app`. | Snowflake in the menu bar |
-| [Omarchy standard · ARM64 and x86-64](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Extract the archive and run `./snowfall` in the folder. | `./snowfall menu` |
-| [Omarchy Rune GPU · ARM64 and x86-64](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | With Wayland and Vulkan, extract and run `./snowfall`. | `./snowfall menu` or `./snowfall screensaver` |
-| [Offline browser screensaver on all three platforms](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) | Extract all four files together and open `index.html` in a browser. | **Start with GPU** or **Light mode** |
+| [Windows 11](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | x64 PCs |
+| [macOS 14 or later](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Apple silicon Macs |
+| [Omarchy Standard](#start-on-omarchy) | [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Linux on ARM64 or x86-64, software rendering |
+| [Omarchy Rune GPU](#start-on-omarchy) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Linux on ARM64 or x86-64, Vulkan overlay and native screensaver |
+| [Offline browser screensaver](#offline-browser-screensaver) | [Snowfall-Screensaver.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) | A fullscreen scene on any of the three systems |
 
-The Windows executable is unsigned. The Mac bundle has an ad hoc signature and no notarization. Your OS may block it. See the [build instructions](docs/implementation.md) to build locally. [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/SHA256SUMS) lists the digest of each download.
+**Before opening a download**, get [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/SHA256SUMS) from the [same release](https://github.com/joshua-builds-stuff/snowfall/releases/latest). [Check your file](docs/security-audit.md#check-a-download). If the digest differs, stop.
+
+### Windows 11
+
+The Windows executable is unsigned. If Windows blocks it, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
+
+1. Download [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) and [check the file](docs/security-audit.md#check-a-download). In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
+2. Move `Snowfall.exe` into that private folder. Keep the filename so automatic updates work. Double-click it to start.
+3. Click the snowflake in the taskbar notification area. Check the hidden icons arrow if needed. Choose **Pause and hide** to test it, then **Resume snowfall**.
+4. To stop, choose **Quit Snowfall**. Double-click the same file to start again.
+
+### macOS
+
+Use an Apple silicon Mac with macOS 14 or later. The app has an ad hoc signature and no notarization. If macOS blocks it, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
+
+1. Download [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) and [check the file](docs/security-audit.md#check-a-download). Double-click the ZIP in Finder to extract `Snowfall.app`.
+2. In Finder, choose **Go → Home**. Create an `Applications` folder there if needed. Move the entire app into this folder (`~/Applications`) so your account can update it.
+3. Double-click **Snowfall**. Click the snowflake in the menu bar and choose **Send Santa now** to check the overlay.
+4. Choose **Quit Snowfall** from that menu to stop. Reopen the app from `~/Applications`.
 
 ### Start on Omarchy
 
-Choose **Omarchy** for software rendering or **Rune** for a Vulkan overlay and native fullscreen screensaver. Both packages include ARM64 and x86-64 binaries. If you are unsure about Vulkan support, start with Omarchy.
+Use a Wayland session with layer-shell support. Hyprland provides the window data for snow on window tops and fullscreen detection. Neither Linux edition supports X11.
 
-To update, run `./snowfall quit` in the old folder. Keep that folder as a backup. Both builds share your settings and control socket. Run one overlay at a time.
+1. Choose [Standard](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) if you are unsure about Vulkan support. Choose [Rune GPU](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) for the native screensaver. Each archive includes both CPU architectures. The launcher selects the right one.
+2. If you have an older copy, run `./snowfall quit` in its folder. Keep it as a backup. Both editions share settings and a control socket. Run one overlay at a time.
+3. Save the archive and [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/SHA256SUMS) in a new private folder under your home directory. Keep personal files outside the extracted folder. Open a terminal there in your desktop session.
+4. Run **one** block below. The command prints the matching checksum, extracts the archive and starts Snowfall in the background. If nothing starts, check the filenames and make sure the destination folder does not already exist.
 
-Download the archive and `SHA256SUMS` to a fresh folder. Open a terminal there in Hyprland. Set `edition` to `Omarchy` or `Rune` to match your download.
+**Standard**
 
 ```sh
-edition=Omarchy
-archive="Snowfall-$edition.tar.gz"
-grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
-  tar -xzf "$archive" &&
-  cd "Snowfall-$edition" &&
+sha256sum Snowfall-Omarchy.tar.gz | grep -Fx -f SHA256SUMS &&
+  test ! -e Snowfall-Omarchy &&
+  tar -xzf Snowfall-Omarchy.tar.gz &&
+  cd Snowfall-Omarchy &&
   ./snowfall
 ```
 
-Keep the extracted folder together. Use `./snowfall menu` for Walker or the terminal menu. Run `./snowfall quit` to stop.
+**Rune GPU**
 
-With Rune, try `./snowfall screensaver --seconds 10` for a short preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
+```sh
+sha256sum Snowfall-Rune.tar.gz | grep -Fx -f SHA256SUMS &&
+  test ! -e Snowfall-Rune &&
+  tar -xzf Snowfall-Rune.tar.gz &&
+  cd Snowfall-Rune &&
+  ./snowfall
+```
+
+Keep the entire extracted folder together, including `.snowfall-version` and the update helpers. From that folder, run `./snowfall status` to check the overlay, `./snowfall menu` for Walker or the terminal menu, and `./snowfall quit` to stop.
+
+With Rune, run `./snowfall screensaver --seconds 10` for a preview. See the [Rune guide](snowfall-rune/README.md) for clock and backdrop options.
+
+### Offline browser screensaver
+
+1. Download [Snowfall-Screensaver.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) and [check the file](docs/security-audit.md#check-a-download). Extract all four files into one folder. Keep `sky.js`, `festivities.js` and `fallback.js` beside `index.html`.
+2. Open `index.html` in your browser. Choose **Start with GPU** for WebGL2 or **Light mode** for slower hardware.
+3. Move the mouse, tap or press a key to return to the start page. Close the tab to finish.
+
+The [browser screensaver](docs/usability.md#run-the-screensaver) starts manually and works offline. It leaves your system lock and idle settings alone. To update it, extract a new ZIP into a fresh folder.
 
 ## Automatic updates
 
-**Using v1.2.0 or earlier?** Quit Snowfall and install v1.3.0 or later once. The native apps check for signed updates at startup and daily, then install the matching version when you quit. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. The offline browser screensaver stays separate.
+Starting with v1.3.0, the native apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. The offline browser screensaver stays separate.
 
 See [automatic updates](docs/updates.md) for install locations, opt-out, backup recovery and release setup.
 

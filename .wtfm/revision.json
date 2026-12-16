@@ -1,43 +1,59 @@
 {
   "docs": {
     "CHANGELOG.md": {
-      "commit": "28bf4f9",
-      "content_hash": "6b8b2825523ddc03",
-      "last_note": "Recorded the 1.2.0 release and the new Linux GPU option.",
-      "product_version": "1.2.0",
-      "revision": 3,
+      "commit": "d523627",
+      "content_hash": "d8a9f60b6232c11d",
+      "last_note": "Recorded the new installation guide.",
+      "product_version": "1.3.0",
+      "revision": 5,
       "updated": "2026-12-16"
     },
     "README.md": {
-      "commit": "28bf4f9",
-      "content_hash": "a4eae7c9f195b2e9",
-      "last_note": "Added the Rune GPU download and explained how to switch Linux builds.",
-      "product_version": "1.2.0",
-      "revision": 3,
+      "commit": "d523627",
+      "content_hash": "f00f666d571d4e6f",
+      "last_note": "Added installation steps for each platform and the offline screensaver.",
+      "product_version": "1.3.0",
+      "revision": 6,
       "updated": "2026-12-16"
     },
     "docs/implementation.md": {
-      "commit": "28bf4f9",
-      "content_hash": "a526732f876ef8ff",
-      "last_note": "Distinguished the Rune renderer from the C++ overlay and recorded test coverage.",
-      "product_version": "1.2.0",
-      "revision": 3,
+      "commit": "d523627",
+      "content_hash": "948d50104797ec59",
+      "last_note": "Recorded the v1.3.0 release and installation checks.",
+      "product_version": "1.3.0",
+      "revision": 6,
       "updated": "2026-12-16"
     },
     "docs/security-audit.md": {
-      "commit": "28bf4f9",
-      "content_hash": "7e9e61c1c7a8227a",
-      "last_note": "Checked the release workflow and documented five download checksums.",
-      "product_version": "1.2.0",
-      "revision": 3,
+      "commit": "d523627",
+      "content_hash": "c62eaee4e0e68f5e",
+      "last_note": "Added platform checksum commands and refreshed the static scan.",
+      "product_version": "1.3.0",
+      "revision": 4,
+      "updated": "2026-12-16"
+    },
+    "docs/updates.md": {
+      "commit": "d523627",
+      "content_hash": "0316ddb43be6261f",
+      "last_note": "Linked the manual upgrade to the platform instructions.",
+      "product_version": "1.3.0",
+      "revision": 1,
       "updated": "2026-12-16"
     },
     "docs/usability.md": {
-      "commit": "28bf4f9",
-      "content_hash": "4c9f702c9edd79b3",
-      "last_note": "Added commands for the packaged Rune screensaver.",
-      "product_version": "1.2.0",
-      "revision": 3,
+      "commit": "d523627",
+      "content_hash": "6c6850a1bce1d276",
+      "last_note": "Linked each platform to its installation steps.",
+      "product_version": "1.3.0",
+      "revision": 4,
+      "updated": "2026-12-16"
+    },
+    "snowfall-rune/README.md": {
+      "commit": "d523627",
+      "content_hash": "3bc4495c9f97a5e8",
+      "last_note": "Separated packaged launcher commands from source builds.",
+      "product_version": "1.3.0",
+      "revision": 1,
       "updated": "2026-12-16"
     }
   },

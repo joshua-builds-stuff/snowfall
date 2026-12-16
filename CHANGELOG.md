@@ -3,13 +3,15 @@
 **TL;DR** [Snowfall 1.3.0](https://github.com/joshua-builds-stuff/snowfall/releases/tag/v1.3.0) adds signed automatic updates for the native apps. Users of v1.2.0 and earlier need one manual upgrade.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`4e5572b`) · Doc revision **4** · Updated 2026-12-16
-> Covers the first release with signed automatic updates.
+> Documents **v1.3.0** (`d523627`) · Doc revision **5** · Updated 2026-12-16
+> Latest change: Recorded the new installation guide.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
 
-_No notable changes._
+### Changed
+
+- Added [installation and download checks](README.md#download-and-start) for Windows, macOS, both Omarchy editions and the offline browser screensaver.
 
 ## [1.3.0] - 2026-12-16
 

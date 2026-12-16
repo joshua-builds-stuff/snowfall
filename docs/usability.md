@@ -3,13 +3,13 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. To fill the screen with a winter landscape, open the separate screensaver.
 
 <!-- wtfm:revision -->
-> Documents **v1.2.0** (`28bf4f9`) · Doc revision **3** · Updated 2026-12-16
-> Latest change: Added commands for the packaged Rune screensaver.
+> Documents **v1.3.0** (`d523627`) · Doc revision **4** · Updated 2026-12-16
+> Latest change: Linked each platform to its installation steps.
 <!-- /wtfm:revision -->
 
 ## Start and stop
 
-1. Follow the [download instructions](../README.md#download-and-start) in a regular desktop session. No Snowfall account or administrator access is needed.
+1. Follow the installation steps for [Windows](../README.md#windows-11), [macOS](../README.md#macos) or [Omarchy](../README.md#start-on-omarchy). No Snowfall account or administrator access is needed.
 2. Look for falling flakes over your windows. Keep typing or dragging as usual.
 3. Open the snowflake menu. On Windows, check the hidden icons arrow. On macOS, use the menu bar. On Linux, Walker shows the choices. If the terminal lists them instead, type the first word of a line and press Enter.
 4. Choose **Quit Snowfall** or run `./snowfall quit`. Closing the Linux terminal leaves the app running.
@@ -74,7 +74,7 @@ The older `./snowfall lights` command still switches between gentle twinkle and 
 
 ![Screensaver start page with Start with GPU and Light mode buttons](../docs/images/welcome.webp)
 
-1. Extract the screensaver ZIP. Keep the three scripts beside `index.html`.
+1. Extract the [browser screensaver ZIP](../README.md#offline-browser-screensaver). Keep the three scripts beside `index.html`.
 2. Open `index.html` on the display you want to use. Choose **Start with GPU** for WebGL2 or **Light mode** for a 12 fps scene without WebGL.
 3. Move the mouse, press a key, click or tap to return to the start page. Close the tab to finish.
 
@@ -102,7 +102,7 @@ With Wayland and Vulkan, open a terminal in the extracted `Snowfall-Rune` folder
 | A ridge trails a moving window | Stop dragging and allow the next window scan. |
 | Snow stays over fullscreen video | Borderless or custom windows can confuse detection. Pause manually. |
 | Linux shows only bottom drifts | Run inside Hyprland. Other layer-shell desktops lack the window data used for ridges and fullscreen detection. |
-| A Linux executable is missing | Extract the whole archive. Keep both binaries beside the launcher. |
+| A Linux executable is missing | Extract the whole archive. Keep both client binaries, both update helpers and the hidden version file beside the launcher. |
 | Nothing appears | Leave fullscreen and resume. On Linux, try `./snowfall status` and check `$XDG_RUNTIME_DIR/snowfall.log`. |
 
 For help, [open an issue](https://github.com/joshua-builds-stuff/snowfall/issues). Include your OS, desktop, display layout and steps to reproduce. Remove private details first.

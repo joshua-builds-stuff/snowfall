@@ -3,8 +3,8 @@
 **TL;DR** One C++17 engine draws the desktop overlay on all three platforms. The optional Rune build adds a GPU overlay and native Linux screensaver. The browser screensaver runs on all three platforms. Start in `src/snow.hpp` for motion and accumulation or `src/paint.hpp` for artwork. Run the build script for your OS to test the engine and build the app.
 
 <!-- wtfm:revision -->
-> Documents **v1.3.0** (`4e5572b`) · Doc revision **5** · Updated 2026-12-16
-> Includes the one-time upgrade and automatic update controls.
+> Documents **v1.3.0** (`d523627`) · Doc revision **6** · Updated 2026-12-16
+> Latest change: Recorded the v1.3.0 release and installation checks.
 <!-- /wtfm:revision -->
 
 ## From display to overlay
@@ -105,6 +105,12 @@ The test drew a 1920 × 1080 scene with steady snow, mature bottom drifts and th
 The cache holds only thin strips at the top and sides. Potato mode draws one third of the usual flakes, with a minimum of 12 and a maximum of 360. It reduces the glow radius and keeps the selected effects running. Full desktop CPU use also includes presenting the pixel buffers.
 
 ## What was checked
+
+The [v1.3.0 release workflow](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49729956900) passed all nine jobs. It built the Windows x64 and macOS ARM64 apps, both Linux editions on both architectures and the browser ZIP. It also ran the Windows control tests and macOS UI harness.
+
+The [installation guide](../README.md#download-and-start) uses the published v1.3.0 files. A separate check verified all five SHA-256 digests, the signed native manifest and the extracted Mac bundle signature. Both Linux launchers matched their tagged sources. Their update controls ran under a temporary home directory. Both installation examples extracted matching archives and stopped on damaged or missing files, missing checksum entries and existing folders. The test used `./snowfall updates status` in place of the final desktop launch. The browser ZIP contained the four expected files, and its three scripts passed syntax checks.
+
+The documentation check ran on macOS. It did not run Windows PowerShell, open the Windows tray, run Linux binaries or install into a live user profile. Rune delegates `./snowfall help` to its Linux binary, so that command requires Linux.
 
 For v1.2.0, the [pre-release build](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49681420532) passed on Windows, macOS and both Linux architectures. Each Rune job passed 17 unit tests and a failed-start recovery test. The live Vulkan exit test requires an isolated compositor and a GPU. CI skipped it.
 

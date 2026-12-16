@@ -1,10 +1,15 @@
 # Automatic native updates
 
-**v1.2.0 and earlier require one manual upgrade.** Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
+**TL;DR** If you use v1.2.0 or earlier, [install the latest download once](../README.md#download-and-start). Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
+
+<!-- wtfm:revision -->
+> Documents **v1.3.0** (`d523627`) · Doc revision **1** · Updated 2026-12-16
+> Latest change: Linked the manual upgrade to the platform instructions.
+<!-- /wtfm:revision -->
 
 ## Start using automatic updates
 
-Quit Snowfall and install v1.3.0 or later once from [GitHub Releases](https://github.com/joshua-builds-stuff/snowfall/releases). Check the release and its publisher before opening it. Keep your existing settings. Use the same edition and architecture you use today.
+Quit Snowfall before a manual upgrade. Check the release and its publisher. Choose the same edition and architecture to keep using your existing setup.
 
 | Platform | Where to put it | How to turn updates off or on |
 | --- | --- | --- |
@@ -56,4 +61,4 @@ Run `go test ./...` and `go vet ./...` from `updater/` under an ordinary account
 - From the repository root on Linux, run `./tests/update-transitions.sh /path/to/stage` with the two assembled dual-architecture folders used by the release workflow. It creates temporary packages and exercises both editions without launching clients or contacting the update service.
 - For native fixture tests, set `SNOWFALL_TEST_FIXTURES` to a temporary directory containing `fixture-1.2.0/release/` and `fixture-1.2.1/release/`. Build both test versions with the same verification key and matching native version fields. Keep each Windows helper at `fixture-<version>/build/snowfall-update.exe`. Run `go test -count=1 -v ./cmd/update`. Set `SNOWFALL_TEST_RUNE=1` for Rune. The tests inject a local download source and a disposable signing key. With an isolated test key embedded and a real test manifest in the second release folder, set `SNOWFALL_TEST_SIGNED=1` to verify that manifest instead. These overrides exist only in test code.
 
-Local tests used disposable builds and a simulated download source. They covered Windows 11 x64 with MSVC and a cross-built Go helper, Apple silicon, Linux ARM64 in a VM and Linux x86-64 under emulation. They exercised opt-out, interruption, concurrency, modified packages, rollback and successful transitions. The public update service, hosted workflow, non-elevated Windows GUI launch through exit, physical Linux hardware and owner installations were outside these tests.
+Local tests used disposable builds and a simulated download source. They covered Windows 11 x64 with MSVC and a cross-built Go helper, Apple silicon, Linux ARM64 in a VM and Linux x86-64 under emulation. They exercised opt-out, interruption, concurrency, modified packages, rollback and successful transitions. See the [v1.3.0 release checks](implementation.md#what-was-checked) for the hosted workflow and public downloads. These checks did not upgrade a live installation.
