@@ -3,7 +3,7 @@
 **TL;DR** Turn your TV into a fireplace or a snowy mountain cabin. [Start the installer on your computer](#install-from-the-desktop), select your TV and press **OK** on the remote to set the music, snow and lights. The [source kit](#get-the-tv-kit) builds the app on your computer.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **1** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **1** · Updated 2026-12-16
 > Latest change: Added scene captures, pairing, TV selection and recovery instructions.
 <!-- /wtfm:revision -->
 

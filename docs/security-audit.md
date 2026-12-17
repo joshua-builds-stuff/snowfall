@@ -3,7 +3,7 @@
 **TL;DR** The static scan found three low-severity issues. The repository has no vulnerability reporting policy, and two workflow actions use moving references. The TV installer requires approval on the selected device.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **6** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **6** · Updated 2026-12-16
 > Latest change: Updated static scan counts, Rune local IPC details and download checksum targets.
 <!-- /wtfm:revision -->
 

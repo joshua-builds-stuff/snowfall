@@ -3,7 +3,7 @@
 **TL;DR** Use the [build table](#build-test-and-run) to test your platform. The Standard desktop apps share a C++17 engine. Rune uses Rust and wgpu on Linux, macOS and Windows. The browser screensaver uses local JavaScript. The [TV app](#from-the-installer-to-the-tv) uses Java and OpenGL ES 3.0.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **8** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **8** · Updated 2026-12-16
 > Latest change: Traced macOS and Windows Rune storage, IPC, CI checks and local verification.
 <!-- /wtfm:revision -->
 

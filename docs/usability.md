@@ -3,7 +3,7 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. On Google TV, [press OK for Fireside Settings](#watch-on-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **7** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **7** · Updated 2026-12-16
 > Latest change: Added Windows and macOS Rune snowflake menu actions and screensaver launch.
 <!-- /wtfm:revision -->
 

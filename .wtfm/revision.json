@@ -1,66 +1,66 @@
 {
   "docs": {
     "CHANGELOG.md": {
-      "commit": "e3c9650",
-      "content_hash": "ce98df70b4d500bf",
-      "last_note": "Recorded cross-platform macOS and Windows Rune GPU builds under Unreleased.",
-      "product_version": "1.4.0",
-      "revision": 8,
+      "commit": "291b721",
+      "content_hash": "078b3234a7213aa4",
+      "last_note": "Recorded the eight v1.5.0 downloads and cross-platform Rune GPU builds.",
+      "product_version": "1.5.0",
+      "revision": 9,
       "updated": "2026-12-16"
     },
     "README.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "d9f86e0448518fe6",
       "last_note": "Added macOS and Windows Rune GPU downloads, tray controls and update scope.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 9,
       "updated": "2026-12-16"
     },
     "docs/implementation.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "63c66517e80379d9",
       "last_note": "Traced macOS and Windows Rune storage, IPC, CI checks and local verification.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 8,
       "updated": "2026-12-16"
     },
     "docs/security-audit.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "d89b4458ec44b7cc",
       "last_note": "Updated static scan counts, Rune local IPC details and download checksum targets.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 6,
       "updated": "2026-12-16"
     },
     "docs/updates.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "7c3e595a9fc8410b",
       "last_note": "Clarified the four auto-updated packages alongside the eight release downloads.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 3,
       "updated": "2026-12-16"
     },
     "docs/usability.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "df8f9b2529a1fc37",
       "last_note": "Added Windows and macOS Rune snowflake menu actions and screensaver launch.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 7,
       "updated": "2026-12-16"
     },
     "google-tv/README.md": {
-      "commit": "839469f",
+      "commit": "291b721",
       "content_hash": "84ffbe301e222415",
       "last_note": "Added scene captures, pairing, TV selection and recovery instructions.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 1,
       "updated": "2026-12-16"
     },
     "snowfall-rune/README.md": {
-      "commit": "e3c9650",
+      "commit": "291b721",
       "content_hash": "1b56e46662e8f05a",
       "last_note": "Documented macOS Metal and Windows DirectX 12/Vulkan builds and tray controls.",
-      "product_version": "1.4.0",
+      "product_version": "1.5.0",
       "revision": 4,
       "updated": "2026-12-16"
     }

@@ -1,13 +1,15 @@
 # Changelog
 
-**TL;DR** Snowfall 1.4.0 brings four scenes to [Google TV](google-tv/README.md) and adds Whiteout, five light shows and two sleigh stunts to [Rune GPU](snowfall-rune/README.md). Native desktop apps on v1.3.0 can [update automatically](docs/updates.md).
+**TL;DR** Snowfall 1.5.0 brings [Rune GPU](snowfall-rune/README.md) to Apple silicon macOS and Windows 11 x64 alongside Omarchy Linux, expanding the release to eight verified downloads. Auto-updated desktop installs on v1.3.0 or later can [update automatically](docs/updates.md).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **8** · Updated 2026-12-16
-> Latest change: Recorded cross-platform macOS and Windows Rune GPU builds under Unreleased.
+> Documents **v1.5.0** (`291b721`) · Doc revision **9** · Updated 2026-12-16
+> Latest change: Recorded the eight v1.5.0 downloads and cross-platform Rune GPU builds.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
+
+## [1.5.0] - 2026-12-16
 
 ### Added
 
