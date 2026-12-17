@@ -3,13 +3,13 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. On Google TV, [press OK for Fireside Settings](#watch-on-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.5.0** (`291b721`) · Doc revision **7** · Updated 2026-12-16
-> Latest change: Added Windows and macOS Rune snowflake menu actions and screensaver launch.
+> Documents **v1.5.0** (`d036d62`) · Doc revision **8** · Updated 2026-12-16
+> Latest change: Recommended starting with Rune GPU and dropping to Standard if performance suffers.
 <!-- /wtfm:revision -->
 
 ## Start and stop
 
-1. Follow the installation steps for [Windows](../README.md#windows-11), [macOS](../README.md#macos) or [Omarchy](../README.md#start-on-omarchy). No Snowfall account or administrator access is needed.
+1. Start with the **Rune GPU** download in the installation steps for [Windows](../README.md#windows-11), [macOS](../README.md#macos) or [Omarchy](../README.md#start-on-omarchy) for the optimal experience. If performance suffers on your system, quit Rune and switch to the **Standard** download. No Snowfall account or administrator access is needed.
 2. Look for falling flakes over your windows. Keep typing or dragging as usual.
 3. Open the snowflake menu. On Windows, check the hidden icons arrow. On macOS, use the menu bar. On Linux, Walker shows the choices. If the terminal lists them instead, type the first word of a line and press Enter.
 4. Choose **Quit Snowfall** or run `./snowfall quit`. Closing the Linux terminal leaves the app running.
@@ -123,7 +123,7 @@ In [Rune GPU](../snowfall-rune/README.md) on Windows or macOS, open the snowflak
 
 | Symptom | What to check |
 | --- | --- |
-| The overlay slows down the desktop | Turn on **Potato mode** or run `./snowfall potato`. It cuts the flake count, reduces bulb glow and targets 12 fps. |
+| The overlay slows down the desktop | Turn on **Potato mode** or run `./snowfall potato` to cut flake count, reduce bulb glow and target 12 fps. If performance still suffers in Rune GPU, quit and drop to the [Standard download](../README.md#download-and-start) for software rendering. |
 | A ridge trails a moving window | Stop dragging and allow the next window scan. |
 | Snow stays over fullscreen video | Borderless or custom windows can confuse detection. Pause manually. |
 | Linux shows only bottom drifts | Run inside Hyprland. Other layer-shell desktops lack the window data used for ridges and fullscreen detection. |

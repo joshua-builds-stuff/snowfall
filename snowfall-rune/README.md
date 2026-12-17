@@ -1,17 +1,19 @@
 # Snowfall (Rune GPU port)
 
-**TL;DR** [Download Snowfall Rune](../README.md#download-and-start) for Apple silicon macOS (`Snowfall-Rune-macOS-arm64.zip`), Windows 11 x64 (`Snowfall-Rune-Windows-x64.exe`) or Omarchy Linux (`Snowfall-Rune.tar.gz`). Open the app to use the snowflake menu, or run `./snowfall` and `./snowfall screensaver` on Linux.
+**TL;DR** **Rune GPU is the recommended starting edition** on Apple silicon macOS (`Snowfall-Rune-macOS-arm64.zip`), Windows 11 x64 (`Snowfall-Rune-Windows-x64.exe`) and Omarchy Linux (`Snowfall-Rune.tar.gz`). [Download it](../README.md#download-and-start) and open the snowflake menu (or run `./snowfall` on Linux); drop to the Standard download if performance suffers.
 
 <!-- wtfm:revision -->
-> Documents **v1.5.0** (`291b721`) · Doc revision **4** · Updated 2026-12-16
-> Latest change: Documented macOS Metal and Windows DirectX 12/Vulkan builds and tray controls.
+> Documents **v1.5.0** (`d036d62`) · Doc revision **5** · Updated 2026-12-16
+> Latest change: Highlighted Rune GPU as the recommended desktop edition with Standard fallback.
 <!-- /wtfm:revision -->
 
-Snowfall Rune renders on the GPU with Rust,
+Snowfall Rune is the recommended desktop edition for the optimal visual
+experience. It renders on the GPU with Rust,
 [Rune](https://github.com/anomalyco/rune) and its wgpu-backed overlay
 host: Metal on macOS 14+ ARM64, DirectX 12 or Vulkan on Windows 11 x64,
-and Wayland layer-shell with Vulkan on Linux. On Linux it keeps the same
-preferences file and control socket as the C++ Omarchy build.
+and Wayland layer-shell with Vulkan on Linux. If GPU performance suffers
+on a machine, turn on **Potato mode** or drop to the Standard software-rendered
+download (which shares the same preferences file and control socket on Linux).
 
 ## See it in action
 

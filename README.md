@@ -1,10 +1,10 @@
 # Snowfall
 
-**TL;DR** [Download Snowfall](#download-and-start) to put falling snow and Christmas lights over your windows on Windows, macOS or Omarchy Linux. Open the [offline screensaver](#offline-browser-screensaver) for a winter night sky, or [set up a fireplace on Google TV](#google-tv-and-android-tv).
+**TL;DR** Start with **[Rune GPU](#download-and-start)** for the optimal desktop experience on Windows, macOS or Omarchy Linux—and switch to the **Standard** download if performance suffers. You can also open the [offline screensaver](#offline-browser-screensaver) or [set up a fireplace on Google TV](#google-tv-and-android-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.5.0** (`291b721`) · Doc revision **9** · Updated 2026-12-16
-> Latest change: Added macOS and Windows Rune GPU downloads, tray controls and update scope.
+> Documents **v1.5.0** (`d036d62`) · Doc revision **10** · Updated 2026-12-16
+> Latest change: Recommended Rune GPU first across Windows, macOS and Linux with Standard as fallback.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -22,16 +22,18 @@
 
 ## Download and start
 
-**Already on v1.3.0?** The native desktop apps can [update automatically](#automatic-updates). For a first install or an upgrade from v1.2.0 or earlier, choose one download below. Use your regular account. Quit any older copy and keep it as a backup.
+**Start with Rune GPU** for the recommended experience—GPU-instanced snow, volumetric lights with bloom, Whiteout, 16 light shows, six Santa stunts and the native screensaver. If performance suffers on your hardware or GPU drivers, try **Potato mode** or drop to the **Standard** download for lightweight software rendering.
+
+**Already on v1.3.0 or later?** The four auto-updated packages can [update automatically](#automatic-updates). For a first install or an edition switch, choose one download below. Use your regular account. Quit any running copy first and keep older installs as a backup.
 
 | Install guide | Download | Choose this for |
 | --- | --- | --- |
-| [Windows 11 Standard](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | x64 PCs, software rendering and signed updates |
-| [Windows 11 Rune GPU](#windows-11) | [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) | x64 PCs, DirectX 12 or Vulkan, Whiteout and native screensaver |
-| [macOS Standard](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Apple silicon Macs, macOS 14+, software rendering and signed updates |
-| [macOS Rune GPU](#macos) | [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) | Apple silicon Macs, macOS 14+, Metal overlay, Whiteout and native screensaver |
-| [Omarchy Standard](#start-on-omarchy) | [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Linux on ARM64 or x86-64, software rendering |
-| [Omarchy Rune GPU](#start-on-omarchy) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Linux on ARM64 or x86-64, Vulkan overlay, Whiteout and native screensaver |
+| [Windows 11 Rune GPU](#windows-11) (**Recommended**) | [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) | Optimal experience on x64 PCs (DirectX 12 or Vulkan, Whiteout and native screensaver) |
+| [macOS Rune GPU](#macos) (**Recommended**) | [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) | Optimal experience on Apple silicon Macs, macOS 14+ (Metal overlay, Whiteout and native screensaver) |
+| [Omarchy Rune GPU](#start-on-omarchy) (**Recommended**) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Optimal experience on Linux ARM64 or x86-64 (Vulkan overlay, Whiteout, native screensaver and signed updates) |
+| [Windows 11 Standard](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | Fallback for x64 PCs if GPU performance suffers (software rendering and signed updates) |
+| [macOS Standard](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Fallback for Apple silicon Macs, macOS 14+, if GPU performance suffers (software rendering and signed updates) |
+| [Omarchy Standard](#start-on-omarchy) | [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Fallback for Linux ARM64 or x86-64 if GPU performance suffers or Vulkan is unavailable |
 | [Google TV and Android TV](#google-tv-and-android-tv) | [Snowfall-GoogleTV-source.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-GoogleTV-source.zip) | Source kit and desktop installer. Requires a JDK and Android SDK |
 | [Offline browser screensaver](#offline-browser-screensaver) | [Snowfall-Screensaver.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Screensaver.zip) | A fullscreen scene on any of the three systems |
 
@@ -41,16 +43,16 @@
 
 The Windows executables are unsigned. If Windows blocks one, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
 
-1. Download [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) for Standard or [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) for [Rune GPU](snowfall-rune/README.md), then [check the file](docs/security-audit.md#check-a-download). In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
-2. Move your chosen `.exe` into that private folder. Keep the filename `Snowfall.exe` on Standard so automatic updates work. Double-click it to start. Run one edition at a time.
-3. Click the snowflake in the taskbar notification area. Check the hidden icons arrow if needed. Choose **Pause and hide** (or **Pause snowfall** on Rune) to test it, then **Resume snowfall**. On Rune, you can also select **Run screensaver**.
+1. Start with [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) for the recommended [Rune GPU](snowfall-rune/README.md) experience, or drop to [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) (Standard) if GPU performance suffers. [Check the file](docs/security-audit.md#check-a-download) against `SHA256SUMS`. In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
+2. Move your chosen `.exe` into that private folder. If you use Standard, keep the filename `Snowfall.exe` so automatic updates work. Double-click it to start. Run one edition at a time.
+3. Click the snowflake in the taskbar notification area. Check the hidden icons arrow if needed. Choose **Pause snowfall** (or **Pause and hide** on Standard) to test it, then **Resume snowfall**. On Rune, you can also select **Run screensaver**.
 4. To stop, choose **Quit Snowfall**. Double-click the same file to start again.
 
 ### macOS
 
 Use an Apple silicon Mac with macOS 14 or later. Each app has an ad hoc signature and no notarization. If macOS blocks it, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
 
-1. Download [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) for Standard (`Snowfall.app`) or [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) for [Rune GPU](snowfall-rune/README.md) (`Snowfall-Rune.app`), then [check the file](docs/security-audit.md#check-a-download). Double-click the ZIP in Finder to extract the app.
+1. Start with [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) (`Snowfall-Rune.app`) for the recommended [Rune GPU](snowfall-rune/README.md) experience, or drop to [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) (`Snowfall.app`, Standard) if performance suffers. [Check the file](docs/security-audit.md#check-a-download), then double-click the ZIP in Finder to extract the app.
 2. In Finder, choose **Go → Home**. Create an `Applications` folder there if needed. Move the entire app into this folder (`~/Applications`). Standard requires a writable path so your account can update it. Run one edition at a time.
 3. Double-click the app. Click the snowflake in the menu bar and choose **Send Santa now** to check the overlay, or **Run screensaver** on Rune.
 4. Choose **Quit Snowfall** from that menu to stop. Reopen the app from `~/Applications`.
@@ -59,28 +61,28 @@ Use an Apple silicon Mac with macOS 14 or later. Each app has an ad hoc signatur
 
 Use a Wayland session with layer-shell support. Hyprland provides the window data for snow on window tops and fullscreen detection. Neither Linux edition supports X11.
 
-1. Choose [Standard](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) if you are unsure about Vulkan support. Choose [Rune GPU](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) for the native screensaver. Each archive includes both CPU architectures. The launcher selects the right one.
+1. Start with [Rune GPU](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) for the recommended GPU overlay, Whiteout, all 16 light shows and the native screensaver. Drop to [Standard](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) if performance suffers or Vulkan is unavailable. Each archive includes both CPU architectures. The launcher selects the right one.
 2. If you have an older copy, run `./snowfall quit` in its folder. Keep it as a backup. Both editions share settings and a control socket. Run one overlay at a time.
 3. Save the archive and [SHA256SUMS](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/SHA256SUMS) in a new private folder under your home directory. Keep personal files outside the extracted folder. Open a terminal there in your desktop session.
 4. Run **one** block below. The command prints the matching checksum, extracts the archive and starts Snowfall in the background. If nothing starts, check the filenames and make sure the destination folder does not already exist.
 
-**Standard**
-
-```sh
-sha256sum Snowfall-Omarchy.tar.gz | grep -Fx -f SHA256SUMS &&
-  test ! -e Snowfall-Omarchy &&
-  tar -xzf Snowfall-Omarchy.tar.gz &&
-  cd Snowfall-Omarchy &&
-  ./snowfall
-```
-
-**Rune GPU**
+**Rune GPU (Recommended)**
 
 ```sh
 sha256sum Snowfall-Rune.tar.gz | grep -Fx -f SHA256SUMS &&
   test ! -e Snowfall-Rune &&
   tar -xzf Snowfall-Rune.tar.gz &&
   cd Snowfall-Rune &&
+  ./snowfall
+```
+
+**Standard (Fallback)**
+
+```sh
+sha256sum Snowfall-Omarchy.tar.gz | grep -Fx -f SHA256SUMS &&
+  test ! -e Snowfall-Omarchy &&
+  tar -xzf Snowfall-Omarchy.tar.gz &&
+  cd Snowfall-Omarchy &&
   ./snowfall
 ```
 

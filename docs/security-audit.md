@@ -3,8 +3,8 @@
 **TL;DR** The static scan found three low-severity issues. The repository has no vulnerability reporting policy, and two workflow actions use moving references. The TV installer requires approval on the selected device.
 
 <!-- wtfm:revision -->
-> Documents **v1.5.0** (`291b721`) · Doc revision **6** · Updated 2026-12-16
-> Latest change: Updated static scan counts, Rune local IPC details and download checksum targets.
+> Documents **v1.5.0** (`d036d62`) · Doc revision **7** · Updated 2026-12-16
+> Latest change: Ordered SHA-256 verification examples with the recommended Rune GPU downloads first.
 <!-- /wtfm:revision -->
 
 ## Check a download
@@ -17,14 +17,14 @@ flowchart LR
 ```
 
 1. Open the [Snowfall release](https://github.com/joshua-builds-stuff/snowfall/releases/latest). Save your chosen file and `SHA256SUMS` from the same release. Keep the original filenames.
-2. Open a terminal in the download folder. Use the command for your system. Replace the filename when checking `Snowfall-Rune-Windows-x64.exe`, `Snowfall-Rune-macOS-arm64.zip`, `Snowfall-Screensaver.zip` or `Snowfall-GoogleTV-source.zip`.
+2. Open a terminal in the download folder. Use the command for your system. Replace the filename when checking a Standard fallback download (`Snowfall.exe`, `Snowfall-macOS-arm64.zip`, `Snowfall-Omarchy.tar.gz`), `Snowfall-Screensaver.zip` or `Snowfall-GoogleTV-source.zip`.
 
 | System | Calculate the SHA-256 digest |
 | --- | --- |
-| Windows PowerShell | `(Get-FileHash -Algorithm SHA256 .\Snowfall.exe).Hash` |
-| macOS Terminal | `shasum -a 256 Snowfall-macOS-arm64.zip` |
-| Omarchy Standard | `sha256sum Snowfall-Omarchy.tar.gz` |
+| Windows PowerShell (Rune GPU) | `(Get-FileHash -Algorithm SHA256 .\Snowfall-Rune-Windows-x64.exe).Hash` |
+| macOS Terminal (Rune GPU) | `shasum -a 256 Snowfall-Rune-macOS-arm64.zip` |
 | Omarchy Rune GPU | `sha256sum Snowfall-Rune.tar.gz` |
+| Omarchy Standard | `sha256sum Snowfall-Omarchy.tar.gz` |
 
 3. Open `SHA256SUMS` as text. Compare all 64 characters with the row for your file. Uppercase and lowercase letters are equivalent.
 4. If the row is missing or the values differ, stop. Otherwise, follow the [installation steps](../README.md#download-and-start). The [Omarchy commands](../README.md#start-on-omarchy) do this comparison for you.
