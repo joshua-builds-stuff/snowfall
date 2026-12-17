@@ -3,7 +3,7 @@
 **TL;DR** If you use v1.2.0 or earlier, [install the latest download once](../README.md#download-and-start). Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **3** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **3** · Updated 2026-12-16
 > Latest change: Clarified the four auto-updated packages alongside the eight release downloads.
 <!-- /wtfm:revision -->
 

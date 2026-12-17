@@ -3,7 +3,7 @@
 **TL;DR** [Download Snowfall](#download-and-start) to put falling snow and Christmas lights over your windows on Windows, macOS or Omarchy Linux. Open the [offline screensaver](#offline-browser-screensaver) for a winter night sky, or [set up a fireplace on Google TV](#google-tv-and-android-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **9** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **9** · Updated 2026-12-16
 > Latest change: Added macOS and Windows Rune GPU downloads, tray controls and update scope.
 <!-- /wtfm:revision -->
 

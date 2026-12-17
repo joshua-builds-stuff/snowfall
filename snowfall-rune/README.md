@@ -3,7 +3,7 @@
 **TL;DR** [Download Snowfall Rune](../README.md#download-and-start) for Apple silicon macOS (`Snowfall-Rune-macOS-arm64.zip`), Windows 11 x64 (`Snowfall-Rune-Windows-x64.exe`) or Omarchy Linux (`Snowfall-Rune.tar.gz`). Open the app to use the snowflake menu, or run `./snowfall` and `./snowfall screensaver` on Linux.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`e3c9650`) · Doc revision **4** · Updated 2026-12-16
+> Documents **v1.5.0** (`291b721`) · Doc revision **4** · Updated 2026-12-16
 > Latest change: Documented macOS Metal and Windows DirectX 12/Vulkan builds and tray controls.
 <!-- /wtfm:revision -->
 
