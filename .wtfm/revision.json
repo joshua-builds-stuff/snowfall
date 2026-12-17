@@ -9,11 +9,11 @@
       "updated": "2026-12-16"
     },
     "README.md": {
-      "commit": "291b721",
-      "content_hash": "d9f86e0448518fe6",
-      "last_note": "Added macOS and Windows Rune GPU downloads, tray controls and update scope.",
+      "commit": "d036d62",
+      "content_hash": "828ef095fa3aeb92",
+      "last_note": "Recommended Rune GPU first across Windows, macOS and Linux with Standard as fallback.",
       "product_version": "1.5.0",
-      "revision": 9,
+      "revision": 10,
       "updated": "2026-12-16"
     },
     "docs/implementation.md": {
@@ -25,11 +25,11 @@
       "updated": "2026-12-16"
     },
     "docs/security-audit.md": {
-      "commit": "291b721",
-      "content_hash": "d89b4458ec44b7cc",
-      "last_note": "Updated static scan counts, Rune local IPC details and download checksum targets.",
+      "commit": "d036d62",
+      "content_hash": "3d77269e44b469a3",
+      "last_note": "Ordered SHA-256 verification examples with the recommended Rune GPU downloads first.",
       "product_version": "1.5.0",
-      "revision": 6,
+      "revision": 7,
       "updated": "2026-12-16"
     },
     "docs/updates.md": {
@@ -41,11 +41,11 @@
       "updated": "2026-12-16"
     },
     "docs/usability.md": {
-      "commit": "291b721",
-      "content_hash": "df8f9b2529a1fc37",
-      "last_note": "Added Windows and macOS Rune snowflake menu actions and screensaver launch.",
+      "commit": "d036d62",
+      "content_hash": "eaf2591f42aabff8",
+      "last_note": "Recommended starting with Rune GPU and dropping to Standard if performance suffers.",
       "product_version": "1.5.0",
-      "revision": 7,
+      "revision": 8,
       "updated": "2026-12-16"
     },
     "google-tv/README.md": {
@@ -57,11 +57,11 @@
       "updated": "2026-12-16"
     },
     "snowfall-rune/README.md": {
-      "commit": "291b721",
-      "content_hash": "1b56e46662e8f05a",
-      "last_note": "Documented macOS Metal and Windows DirectX 12/Vulkan builds and tray controls.",
+      "commit": "d036d62",
+      "content_hash": "c2d46c229f2f507b",
+      "last_note": "Highlighted Rune GPU as the recommended desktop edition with Standard fallback.",
       "product_version": "1.5.0",
-      "revision": 4,
+      "revision": 5,
       "updated": "2026-12-16"
     }
   },
