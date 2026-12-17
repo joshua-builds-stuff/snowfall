@@ -1,6 +1,10 @@
+#[cfg(target_os = "linux")]
 use std::io::{Read, Write};
+#[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 use serde_json::Value;
@@ -51,6 +55,7 @@ pub struct Snapshot {
     pub clients: Vec<Client>,
 }
 
+#[cfg(target_os = "linux")]
 fn instance_dir() -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
@@ -63,6 +68,7 @@ fn instance_dir() -> Option<PathBuf> {
     Some(p)
 }
 
+#[cfg(target_os = "linux")]
 pub fn socket_path() -> Option<PathBuf> {
     instance_dir().map(|mut p| {
         p.push(".socket.sock");
@@ -70,6 +76,7 @@ pub fn socket_path() -> Option<PathBuf> {
     })
 }
 
+#[cfg(target_os = "linux")]
 pub fn event_socket_path() -> Option<PathBuf> {
     instance_dir().map(|mut p| {
         p.push(".socket2.sock");
@@ -77,6 +84,7 @@ pub fn event_socket_path() -> Option<PathBuf> {
     })
 }
 
+#[cfg(target_os = "linux")]
 fn query_json(sock_path: &Path, request: &str) -> Option<Value> {
     let mut stream = UnixStream::connect(sock_path).ok()?;
     let timeout = Some(Duration::from_millis(40));
@@ -173,6 +181,7 @@ fn parse_client(v: &Value) -> Client {
     }
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 impl Snapshot {
     pub fn from_json(monitors: &[Value], clients: &[Value]) -> Self {
         Self {
@@ -182,6 +191,7 @@ impl Snapshot {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn scan(sock_path: &Path) -> Option<Snapshot> {
     let monitors = query_json(sock_path, "j/monitors")?;
     let monitors = monitors.as_array()?;
@@ -190,6 +200,7 @@ pub fn scan(sock_path: &Path) -> Option<Snapshot> {
     Some(Snapshot::from_json(monitors, clients))
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn same_space(a: &WorkspaceRef, b: &WorkspaceRef) -> bool {
     if let (Some(ai), Some(bi)) = (a.id, b.id) {
         return ai == bi;
@@ -206,6 +217,7 @@ fn same_space(a: &WorkspaceRef, b: &WorkspaceRef) -> bool {
 /// Computes occlusion and window ledges for `output` using Hyprland logical coordinates.
 /// If `ignore_reserved` is true (e.g. screensaver mode with `exclusive_zone = -1`),
 /// coordinates start at the raw monitor origin instead of adding `reserved[0..2]`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn layout(
     data: &Snapshot,
     output: &str,

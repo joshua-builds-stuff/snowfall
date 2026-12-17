@@ -27,9 +27,10 @@ In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To
 
 ## What it does
 
-- Transparent, click-through Wayland layer-shell snow overlay on every
-  display, with Hyprland window geometry for fullscreen hiding and snow
-  ledges on exposed window tops.
+- Transparent, click-through GPU snow overlay on every display:
+  - **Linux (Wayland/Omarchy):** layer-shell overlay with Hyprland window geometry for fullscreen hiding and snow ledges on exposed window tops.
+  - **macOS (14+ ARM64):** Metal-backed overlay staying below the menu bar and above the Dock, with CoreGraphics window occlusion/ledges and a native menu bar icon (`Snowfall-Rune.app`).
+  - **Windows (11 x64):** DX12/Vulkan overlay with Win32/DWM window occlusion/ledges and a native system tray icon (`Snowfall-Rune-Windows-x64.exe`).
 - GPU instanced rendering: cached evergreen boughs, volumetric Christmas
   bulbs with bloom and glints, sixteen light modes, eight weather styles,
   sculpted snowbanks, and Santa with his reindeer. Sleigh tricks include
@@ -41,8 +42,12 @@ In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To
   date, hidden cursor, and dismissal on any key, click, tap, or pointer
   movement. Use `--backdrop frost` for a frosted twilight over the live
   desktop, or `--backdrop clear` for snow over a transparent layer.
-- Background daemon with a Unix datagram control socket, compatible
-  commands, and persisted settings shared with the C++ build.
+- Background daemon with a Unix datagram control socket (Linux/macOS) or
+  authenticated localhost control channel (Windows), compatible CLI
+  commands, native menu bar / system tray controls on macOS and Windows,
+  and persisted settings shared with the C++ build on Linux. Signed
+  automatic updates currently apply to the Linux Rune bundle; macOS and
+  Windows Rune builds are manual downloads for now.
 
 ## Build and run
 
