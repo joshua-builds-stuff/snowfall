@@ -3,8 +3,8 @@
 **TL;DR** If you use v1.2.0 or earlier, [install the latest download once](../README.md#download-and-start). Snowfall v1.3.0 is the first release with the public key needed to verify future updates.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **2** · Updated 2026-12-16
-> Latest change: Separated signed desktop updates from browser and TV upgrades.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **3** · Updated 2026-12-16
+> Latest change: Clarified the four auto-updated packages alongside the eight release downloads.
 <!-- /wtfm:revision -->
 
 ## Start using automatic updates
@@ -26,11 +26,11 @@ Quit Snowfall before a manual upgrade. Check the release and its publisher. Choo
 
 | Platform | Where to put it | How to turn updates off or on |
 | --- | --- | --- |
-| Windows 11 x64 | Keep the name `Snowfall.exe` in a private folder on a local NTFS volume under your user profile. | Toggle **Automatic updates** in the notification area menu. |
-| macOS 14+ on Apple silicon | Move the entire `Snowfall.app` to a private writable location such as `~/Applications`. | Toggle **Automatic updates** in the menu bar. |
+| Windows 11 x64 Standard | Keep the name `Snowfall.exe` in a private folder on a local NTFS volume under your user profile. | Toggle **Automatic updates** in the notification area menu. |
+| macOS 14+ Standard on Apple silicon | Move the entire `Snowfall.app` to a private writable location such as `~/Applications`. | Toggle **Automatic updates** in the menu bar. |
 | Omarchy Standard or Rune GPU, ARM64 or x86-64 | Extract the entire matching archive to a fresh private directory under your home folder. Keep the hidden version file and both architectures. | Run `./snowfall updates off`, `./snowfall updates on` or `./snowfall updates status`. The two editions share this preference. |
 
-**Manual updates.** Extract the browser ZIP into a new folder. For [Google TV and Android TV](../google-tv/README.md#update-or-troubleshoot), get the latest source kit and use the same Android debug key to reinstall. If you compiled Linux for one architecture, rebuild it to update. It lacks the full release layout.
+**Manual updates.** Download a new `Snowfall-Rune-Windows-x64.exe` or `Snowfall-Rune-macOS-arm64.zip` to update the Windows or macOS [Rune GPU](../snowfall-rune/README.md) builds. Extract the browser ZIP into a new folder. For [Google TV and Android TV](../google-tv/README.md#update-or-troubleshoot), get the latest source kit and use the same Android debug key to reinstall. If you compiled Linux for one architecture, rebuild it to update. It lacks the full release layout.
 
 **Switching between Linux editions.** Both use the same settings. Rune v1.4.0 saves Blizzard and Grand tour as fallbacks for Whiteout and the extra lights. Keep `rune-presets` beside `settings` if you back up the configuration. The updater keeps the installed edition and architecture.
 
@@ -65,8 +65,8 @@ The current trust policy accepts ad hoc Mac bundles only after strict signature 
 
 1. Use Go 1.26.x and keep the existing `updater/public-key.txt` for every Snowfall release. Generating a new key would break automatic updates for existing clients. Only for a new, independent distribution, run `go run ./cmd/sign keygen /private/path/outside-the-repository` inside `updater/` on a trusted offline system. Back up the Base64 seed securely and commit only the public key with a final LF.
 2. Configure a protected GitHub environment named `snowfall-release`. Restrict deployment to trusted version tags, protect tag creation and require review of the tagged code and workflow before exposing the signing secret. Store the seed as environment secret `SNOWFALL_SIGNING_SEED`. Keep it out of repository files, logs and build jobs. A key change requires a new manual bootstrap for users pinned to the previous key.
-3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, Mac short version, both Windows version fields and file version string, Rune Cargo manifest and lockfile. Increment the Mac bundle build number. Review all changes before tagging. Never move a published tag or overwrite an existing release.
-4. Normal CI tests the clients, validates all four native packages with a disposable signing key and exercises Linux transitions. Packaging also extracts the TV source kit and tests its installer. The protected publish job checks the exact tag and seed, signs the four native entries and creates a release. `SHA256SUMS` covers all six downloads. The browser ZIP and TV source kit stay outside the signed native manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
+3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, both Mac `Info.plist` short versions (`src/Info.plist` and `snowfall-rune/macos/Info.plist`), both Windows version fields and file version string, Rune Cargo manifest and lockfile. Increment both Mac bundle build numbers. Review all changes before tagging. Never move a published tag or overwrite an existing release.
+4. Normal CI tests the clients, validates the four auto-updated native packages with a disposable signing key and exercises Linux transitions. Packaging also builds the macOS and Windows Rune GPU downloads, extracts the TV source kit and tests its installer. The protected publish job checks the exact tag and seed, signs the four auto-updated native entries and creates a release. `SHA256SUMS` covers all eight downloads. The macOS and Windows Rune builds, browser ZIP and TV source kit stay outside the signed native manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
 
 ## Local verification
 

@@ -3,11 +3,19 @@
 **TL;DR** Snowfall 1.4.0 brings four scenes to [Google TV](google-tv/README.md) and adds Whiteout, five light shows and two sleigh stunts to [Rune GPU](snowfall-rune/README.md). Native desktop apps on v1.3.0 can [update automatically](docs/updates.md).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **7** · Updated 2026-12-16
-> Latest change: Recorded the six v1.4.0 downloads and the new TV and Rune features.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **8** · Updated 2026-12-16
+> Latest change: Recorded cross-platform macOS and Windows Rune GPU builds under Unreleased.
 <!-- /wtfm:revision -->
 
 ## [Unreleased]
+
+### Added
+
+- Native macOS 14+ ARM64 (`Snowfall-Rune-macOS-arm64.zip`, Metal) and Windows 11 x64 (`Snowfall-Rune-Windows-x64.exe`, DirectX 12 and Vulkan) downloads for [Rune GPU](snowfall-rune/README.md), with snowflake menu controls, window-top drifts, fullscreen hiding and **Run screensaver** ([#13](https://github.com/joshua-builds-stuff/snowfall/pull/13)).
+
+### Changed
+
+- Release packaging and `SHA256SUMS` now cover eight downloads. Signed automatic updates continue to manage `Snowfall.exe`, `Snowfall-macOS-arm64.zip`, `Snowfall-Omarchy.tar.gz` and `Snowfall-Rune.tar.gz`.
 
 ## [1.4.0] - 2026-12-16
 

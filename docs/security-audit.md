@@ -3,8 +3,8 @@
 **TL;DR** The static scan found three low-severity issues. The repository has no vulnerability reporting policy, and two workflow actions use moving references. The TV installer requires approval on the selected device.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **5** · Updated 2026-12-16
-> Latest change: Reviewed two workflows and explained TV permissions and download checks.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **6** · Updated 2026-12-16
+> Latest change: Updated static scan counts, Rune local IPC details and download checksum targets.
 <!-- /wtfm:revision -->
 
 ## Check a download
@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 1. Open the [Snowfall release](https://github.com/joshua-builds-stuff/snowfall/releases/latest). Save your chosen file and `SHA256SUMS` from the same release. Keep the original filenames.
-2. Open a terminal in the download folder. Use the command for your system. For the browser ZIP or TV kit, replace the filename with `Snowfall-Screensaver.zip` or `Snowfall-GoogleTV-source.zip`.
+2. Open a terminal in the download folder. Use the command for your system. Replace the filename when checking `Snowfall-Rune-Windows-x64.exe`, `Snowfall-Rune-macOS-arm64.zip`, `Snowfall-Screensaver.zip` or `Snowfall-GoogleTV-source.zip`.
 
 | System | Calculate the SHA-256 digest |
 | --- | --- |
@@ -35,7 +35,7 @@ See Microsoft's [Get-FileHash reference](https://learn.microsoft.com/en-us/power
 
 ## Local access
 
-The desktop app reads window geometry to place drifts. It keeps the window list in memory. The browser screensaver reads local scripts and requests fullscreen only after a button press. It leaves system idle and lock settings unchanged. The overlay and browser scene work offline. With automatic updates enabled, native clients contact GitHub over HTTPS for the manifest and applicable downloads.
+The desktop app reads window geometry to place drifts. It keeps the window list in memory. On macOS, Rune places its Unix control socket inside a `0700` per-user temporary directory. On Windows, Rune binds its control socket to `127.0.0.1` and authenticates commands with a per-launch random token stored under `%LOCALAPPDATA%\Snowfall`. The browser screensaver reads local scripts and requests fullscreen only after a button press. It leaves system idle and lock settings unchanged. The overlay and browser scene work offline. With automatic updates enabled, the four auto-updated native clients contact GitHub over HTTPS for the manifest and applicable downloads.
 
 ### TV installation and playback
 
@@ -43,11 +43,11 @@ The TV source kit includes a Gradle wrapper. The first build downloads dependenc
 
 Use a trusted computer and network. Approve only your own computer on the TV. Pairing and installation can use different ports. Confirm the model and address before installation. If the connection changes, the installer requires a new check. Turn off wireless debugging when you finish if you no longer need it.
 
-The installed TV app requests no Internet permission. The screensaver service requires Android's `BIND_DREAM_SERVICE` permission. Keep your local Android signing key private. The [signed desktop updater](updates.md#how-a-release-is-trusted) covers the four native desktop packages. It does not sign or install the TV kit or browser ZIP.
+The installed TV app requests no Internet permission. The screensaver service requires Android's `BIND_DREAM_SERVICE` permission. Keep your local Android signing key private. The [signed desktop updater](updates.md#how-a-release-is-trusted) covers `Snowfall.exe`, `Snowfall-macOS-arm64.zip`, `Snowfall-Omarchy.tar.gz` and `Snowfall-Rune.tar.gz`. It does not sign or install the macOS or Windows Rune GPU downloads, the TV kit or the browser ZIP.
 
 ## Scope and findings
 
-The static check scanned 115 text files and two workflows. It found no high- or medium-severity issues. The check did not include a dependency advisory scan, code audit or penetration test. The Rune build uses its own Cargo lockfile.
+The static check scanned 118 text files and two workflows. It found no high- or medium-severity issues and seven low-severity findings across three distinct rules (missing `SECURITY.md` plus moving action tags in the three Rune build jobs). The check did not include a dependency advisory scan, code audit or penetration test. The Rune build uses its own Cargo lockfile.
 
 | Severity | Finding | Precaution |
 | --- | --- | --- |

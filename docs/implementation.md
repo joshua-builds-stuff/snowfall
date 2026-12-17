@@ -1,10 +1,10 @@
 # Building and changing Snowfall
 
-**TL;DR** Use the [build table](#build-test-and-run) to test your platform. The Standard desktop apps share a C++17 engine. Rune uses Rust and wgpu on Linux. The browser screensaver uses local JavaScript. The [TV app](#from-the-installer-to-the-tv) uses Java and OpenGL ES 3.0.
+**TL;DR** Use the [build table](#build-test-and-run) to test your platform. The Standard desktop apps share a C++17 engine. Rune uses Rust and wgpu on Linux, macOS and Windows. The browser screensaver uses local JavaScript. The [TV app](#from-the-installer-to-the-tv) uses Java and OpenGL ES 3.0.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **7** · Updated 2026-12-16
-> Latest change: Traced TV installation and playback, Rune preferences and release checks.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **8** · Updated 2026-12-16
+> Latest change: Traced macOS and Windows Rune storage, IPC, CI checks and local verification.
 <!-- /wtfm:revision -->
 
 ## From display to overlay
@@ -34,7 +34,7 @@ flowchart TD
 | `src/windows.cpp` | Layered windows, taskbar menu and registry preferences |
 | `src/mac.mm` | Nonactivating panels, menu bar and user defaults |
 | `src/linux.cpp` and `src/hypr.hpp` | Layer surfaces, buffers, launcher commands and Hyprland layout |
-| `snowfall-rune/` | GPU-accelerated Rust/wgpu Linux overlay and native screensaver ([notes](../snowfall-rune/README.md)) |
+| `snowfall-rune/` | GPU-accelerated Rust/wgpu overlay, native tray menu and screensaver for Linux, macOS and Windows ([notes](../snowfall-rune/README.md)) |
 | `google-tv/installer/` | Java desktop installer, TV discovery and simulated ADB tests |
 | `google-tv/app/` | Android launcher, screensaver service, rendering, sound, preferences and JVM tests |
 | `linux/` | Launcher, layer-shell protocol and packaged instructions |
@@ -89,14 +89,16 @@ The defaults are steady snow, ridges, evergreens, the classic show, sleigh visit
 
 | Platform | Storage |
 | --- | --- |
-| Windows | `Settings` under `HKEY_CURRENT_USER\Software\Snowfall` |
-| macOS | `settings` in the `local.snowfall.desktop` defaults domain |
-| Linux | `$XDG_CONFIG_HOME/snowfall/settings`, normally `~/.config/snowfall/settings` |
+| Windows Standard | `Settings` under `HKEY_CURRENT_USER\Software\Snowfall` |
+| Windows Rune GPU | `%APPDATA%\Snowfall\settings` and `rune-presets` (control state in `%LOCALAPPDATA%\Snowfall`) |
+| macOS Standard | `settings` in the `local.snowfall.desktop` defaults domain |
+| macOS Rune GPU | `~/Library/Application Support/Snowfall/settings` and `rune-presets` (or `$XDG_CONFIG_HOME/snowfall`) |
+| Linux (Standard and Rune) | `$XDG_CONFIG_HOME/snowfall/settings`, normally `~/.config/snowfall/settings` |
 | Google TV and Android TV | `snowfall_tv_prefs` in the app's Android shared preferences |
 
 Rune writes a Standard-compatible value to `settings`. Whiteout becomes Blizzard. Light modes 11 through 15 become Grand tour. Rune saves the full value in `rune-presets` if a fallback is necessary. It restores the extra choices only if the compatible value still matches `settings`. This lets a change from Standard take precedence.
 
-The Linux launcher uses the current Wayland session. Check `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` if it cannot connect. The runtime directory holds `snowfall.sock`, its lock and the background log `snowfall.log`. The app uses `HYPRLAND_INSTANCE_SIGNATURE` to locate the compositor socket. Snowfall reads window metadata in memory. It saves neither screen images nor window lists.
+The Linux launcher uses the current Wayland session. Check `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` if it cannot connect. The runtime directory holds `snowfall.sock`, its lock and the background log `snowfall.log`. The app uses `HYPRLAND_INSTANCE_SIGNATURE` to locate the compositor socket. On macOS, Rune places `snowfall.sock` in a private per-user `$TMPDIR/snowfall-<uid>` folder and scopes desktop snow to each display's `NSScreen.visibleFrame` work area while keeping screensaver mode full screen. On Windows, Rune uses a single-instance mutex and an authenticated localhost UDP control channel in `%LOCALAPPDATA%\Snowfall`. Snowfall reads window metadata in memory. It saves neither screen images nor window lists.
 
 ## Build, test and run
 
@@ -112,7 +114,7 @@ The [TV kit](../google-tv/README.md#get-the-tv-kit) needs JDK 17 or 21, Android 
 
 The Windows build links the C++ runtime statically. The Mac build targets the host architecture. A Linux build produces a launcher, one native client, its updater and a version marker. Each [Linux download](https://github.com/joshua-builds-stuff/snowfall/releases/latest) bundles both ARM64 and x86-64.
 
-On Linux with Vulkan, [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu alternative built with `./snowfall-rune/build.sh` (`dist/Snowfall-Rune/snowfall`). It renders the Wayland layer-shell overlay and a native fullscreen screensaver on the GPU while sharing `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the common launcher commands with the C++ build. Rune adds a native screensaver and the [extra scene controls](usability.md#choose-the-lights).
+[`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu edition for Linux (Wayland and Vulkan, built with `./snowfall-rune/build.sh` into `dist/Snowfall-Rune/snowfall`), macOS 14+ ARM64 (Metal, `Snowfall-Rune.app`) and Windows 11 x64 (DirectX 12 or Vulkan, `Snowfall-Rune-Windows-x64.exe`). Build and test it from `snowfall-rune/` with `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `cargo build --locked --release`. On Linux it shares `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the common launcher commands with the C++ build. On macOS and Windows it provides a native menu bar or system tray icon, a **Run screensaver** action and the [extra scene controls](usability.md#choose-the-lights).
 
 ## Screensaver and rendering cost
 
@@ -135,6 +137,16 @@ The test drew a 1920 × 1080 scene with steady snow, mature bottom drifts and th
 The cache holds only thin strips at the top and sides. Potato mode draws one third of the usual flakes, with a minimum of 12 and a maximum of 360. It reduces the glow radius and keeps the selected effects running. Full desktop CPU use also includes presenting the pixel buffers.
 
 ## What was checked
+
+### Cross-platform Rune
+
+The [cross-platform Rune workflow](https://github.com/joshua-builds-stuff/snowfall/actions/runs/49908291882) passed all 10 build, test and packaging jobs on [PR #13](https://github.com/joshua-builds-stuff/snowfall/pull/13). It built and tested Standard and Rune GPU on Windows 11 x64, macOS 15 ARM64 and Linux ARM64 and x86-64, packaged the browser screensaver and TV source kit, checked `SHA256SUMS` across all eight downloads and verified the four auto-updated native packages with a disposable signing key.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| macOS and Windows Rune CI | `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (27 unit tests and 1 lifecycle test), release packaging, `Snowfall-Rune.app` ad hoc signature check and `--edition` smoke tests passed on hosted runners. | No interactive multi-monitor Metal or DirectX 12 desktop session in CI |
+| Linux Rune and Standard CI | Both ARM64 and x86-64 builds, 29 unit tests, 2 non-ignored lifecycle tests, launcher tests and Linux update-transition tests passed. | Live Wayland Vulkan exit test remains ignored outside an isolated compositor |
+| Documentation check | A disposable clone on Apple silicon macOS passed 19 local checks: `Info.plist` validation for both Mac bundles, C++17 engine and icon tests, `Snowfall.app` compilation, iconset generation, ad hoc codesign verification, the macOS UI harness, Linux and Rune launcher checks and browser screensaver syntax. | `cargo`, `go` and `java` were not installed on the documentation host and were recorded as skipped optional steps |
 
 ### TV and Rune in v1.4.0
 

@@ -3,8 +3,8 @@
 **TL;DR** Open the snowflake menu on Windows or macOS. On Linux, run `./snowfall menu` from the extracted folder. On Google TV, [press OK for Fireside Settings](#watch-on-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **6** · Updated 2026-12-16
-> Latest change: Added TV remote controls, Whiteout and the five new light shows.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **7** · Updated 2026-12-16
+> Latest change: Added Windows and macOS Rune snowflake menu actions and screensaver launch.
 <!-- /wtfm:revision -->
 
 ## Start and stop
@@ -25,7 +25,7 @@ flowchart LR
     C -->|Quit| E
 ```
 
-**Pause and hide** freezes the drifts. **Resume snowfall** brings them back. **Clear snow** removes the banks while flakes keep falling. The corresponding Linux commands are `./snowfall pause`, `./snowfall resume` and `./snowfall clear`.
+**Pause and hide** (**Pause snowfall** in Rune) freezes the drifts. **Resume snowfall** brings them back. **Clear snow** (**Clear drifts** in Rune) removes the banks while flakes keep falling. Rune on Windows and macOS also includes **Run screensaver** in the snowflake menu. The corresponding Linux commands are `./snowfall pause`, `./snowfall resume` and `./snowfall clear`.
 
 ## Choose a snow style
 
@@ -41,7 +41,7 @@ Open **Snow style**. On Linux, run `./snowfall` followed by a command from the t
 | Diamond dust | `diamond` | Tiny glints and ice crystals |
 | Snow globe | `globe` | Swirls that lift flakes back into the air |
 
-**Whiteout** is the eighth style on Rune GPU and TV. Run `./snowfall insane` on [Rune](../snowfall-rune/README.md) for crosswinds, streaks and drifting mist. Run `./snowfall steady` to calm the storm. On TV, choose **INSANE (Whiteout)** or **Snow Off** under **Snow Style**.
+**Whiteout** is the eighth style on [Rune GPU](../snowfall-rune/README.md) and TV. Select **Snow style → Insane** in Rune on Windows or macOS, or run `./snowfall insane` on Linux Rune, for crosswinds, streaks and drifting mist. Choose **Steady snow** or `./snowfall steady` to calm the storm. On TV, choose **INSANE (Whiteout)** or **Snow Off** under **Snow Style**.
 
 Use **Snow on window tops** or `./snowfall ledges` for narrow ridges on exposed windows. A minimized or fully covered window can lose its ridge. The bottom bank stays below 2% of the usable height. A visible taskbar or Dock usually sets the lower edge. An auto-hidden bar can appear over the snow.
 
@@ -61,9 +61,9 @@ Use **Evergreens and lights** or `./snowfall garland` to toggle the top and both
 | Fireplace | `fireplace` | Glowing embers |
 | Star sparkle | `stars` | White glints across a gold strand |
 | Christmas bells | `bells` | Red and gold pulses |
-| Grand tour | `tour` | Nine patterns in 72 seconds on Windows, macOS and Standard Linux |
+| Grand tour | `tour` | Nine patterns in 72 seconds on Standard desktop builds |
 
-**Rune GPU and TV** add five light shows. Their Grand tour cycles through 14 patterns in 84 seconds. On Rune, run `./snowfall` with one command below. On TV, open **Christmas Lights** in settings.
+**Rune GPU and TV** add five light shows on Windows, macOS, Linux and TV. Their Grand tour cycles through 14 patterns in 84 seconds. Select **Light mode** in the Rune menu, run `./snowfall` with one command below on Linux, or open **Christmas Lights** on TV.
 
 | Light show | Rune command | What to watch for |
 | --- | --- | --- |
@@ -107,9 +107,9 @@ Use these controls on the desktop. TV controls and timing differ.
 
 If WebGL2 fails or the graphics context disappears, the screensaver switches to Light mode. If the browser declines fullscreen, the scene fills the tab. The page runs offline and starts manually. It does not manage your computer's lock screen.
 
-### Native screensaver on Linux
+### Native Rune screensaver
 
-With Wayland and Vulkan, open a terminal in the extracted `Snowfall-Rune` folder. Run `./snowfall screensaver` for the night sky or `./snowfall screensaver --backdrop frost --no-clock` for a frosted desktop. Press a key or move the pointer to exit. The [Rune guide](../snowfall-rune/README.md) lists the other options.
+In [Rune GPU](../snowfall-rune/README.md) on Windows or macOS, open the snowflake menu and select **Run screensaver**. On Linux with Wayland and Vulkan, open a terminal in the extracted `Snowfall-Rune` folder and run `./snowfall screensaver` for the night sky or `./snowfall screensaver --backdrop frost --no-clock` for a frosted desktop. You can pass the same `screensaver` arguments to the `snowfall-rune` binary on any of the three platforms. Press a key, click or move the pointer to exit.
 
 ## Check the displays
 
