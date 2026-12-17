@@ -1,16 +1,17 @@
 # Snowfall (Rune GPU port)
 
-**TL;DR** [Install the Rune GPU download](../README.md#start-on-omarchy) on a Wayland desktop with Vulkan. In the extracted `Snowfall-Rune` folder, run `./snowfall` for the overlay or `./snowfall screensaver` for fullscreen.
+**TL;DR** [Download Snowfall Rune](../README.md#download-and-start) for Apple silicon macOS (`Snowfall-Rune-macOS-arm64.zip`), Windows 11 x64 (`Snowfall-Rune-Windows-x64.exe`) or Omarchy Linux (`Snowfall-Rune.tar.gz`). Open the app to use the snowflake menu, or run `./snowfall` and `./snowfall screensaver` on Linux.
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **3** · Updated 2026-12-16
-> Latest change: Documented the v1.4.0 presets, fallback settings and Whiteout limits.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **4** · Updated 2026-12-16
+> Latest change: Documented macOS Metal and Windows DirectX 12/Vulkan builds and tray controls.
 <!-- /wtfm:revision -->
 
 Snowfall Rune renders on the GPU with Rust,
 [Rune](https://github.com/anomalyco/rune) and its wgpu-backed overlay
-host. It keeps the same preferences file and Linux control socket as
-the C++ Omarchy build.
+host: Metal on macOS 14+ ARM64, DirectX 12 or Vulkan on Windows 11 x64,
+and Wayland layer-shell with Vulkan on Linux. On Linux it keeps the same
+preferences file and control socket as the C++ Omarchy build.
 
 ## See it in action
 
@@ -23,7 +24,7 @@ flowchart LR
     E -->|classic| F[Steady snow with the classic show]
 ```
 
-In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To return to steady snow and the classic show, run `./snowfall steady` and `./snowfall classic`. These choices persist after you quit. For v1.3.0, leave [automatic updates](../docs/updates.md) enabled and quit normally to apply a pending update.
+On Windows or macOS, open the snowflake menu and select **Snow style → Insane**, then **Light mode → Meteor shower**, or choose **Run screensaver**. On Linux, run `./snowfall insane` and then `./snowfall meteor`. To return to steady snow and the classic show, choose **Steady snow** and **Classic show** (or `./snowfall steady` and `./snowfall classic`). These choices persist after you quit. On Linux, leave [automatic updates](../docs/updates.md) enabled and quit normally to apply a pending update.
 
 ## What it does
 
@@ -51,10 +52,10 @@ In the v1.4.0 download, run `./snowfall insane` and then `./snowfall meteor`. To
 
 ## Build and run
 
-Install Rust (edition 2024), Cargo and Go 1.26.x for the [update helper](../docs/updates.md). The first build needs network access to
-fetch Rune at the pinned revision (or a pre-populated Cargo cache). The
-Linux build loads `libwayland-client.so.0` and `libxkbcommon.so.0` at
-runtime. Vulkan drivers provide the wgpu backend. Run these commands from the repository root.
+Install Rust (edition 2024) and Cargo. Linux builds also use Go 1.26.x for the [update helper](../docs/updates.md). The first build needs network access to
+fetch Rune at the pinned revision (or a pre-populated Cargo cache). Run these commands from the repository root.
+
+**Linux (Wayland and Vulkan)** — loads `libwayland-client.so.0` and `libxkbcommon.so.0` at runtime:
 
 ```sh
 ./snowfall-rune/build.sh
@@ -62,8 +63,17 @@ runtime. Vulkan drivers provide the wgpu backend. Run these commands from the re
 ./dist/Snowfall-Rune/snowfall screensaver
 ```
 
-From the `snowfall-rune/` source directory, `cargo test --offline` exercises the simulation, light choreography,
-preference packing, Hyprland layout fixtures and failed screensaver startup.
+**macOS 14+ ARM64 (Metal)** and **Windows 11 x64 (DirectX 12 or Vulkan)**:
+
+```sh
+cargo build --manifest-path snowfall-rune/Cargo.toml --locked --release
+./snowfall-rune/target/release/snowfall-rune --edition
+```
+
+Launching the binary with no arguments on macOS or Windows runs the desktop overlay and registers the snowflake menu. On macOS, `.github/workflows/release.yml` packages `Snowfall-Rune.app` with `snowfall-rune/macos/Info.plist`, generates `Snowfall.icns` from `src/mac.mm`, and signs the bundle ad hoc.
+
+From the `snowfall-rune/` source directory, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` exercise the simulation, light choreography,
+preference packing, tray menu coverage, platform layout math and failed screensaver startup.
 On an isolated Wayland compositor with layer-shell and Vulkan, run
 `cargo test --offline --test lifecycle -- --include-ignored` to also check
 that a one-second fullscreen saver restores the daemon after normal exit.
@@ -79,7 +89,9 @@ flowchart LR
     D --> B
 ```
 
-Run these examples in the extracted folder. Use `./snowfall menu` to browse all commands. The [scene guide](../docs/usability.md) lists the lights, snow styles and characters. The [launcher reference](linux/README.txt) covers the other controls.
+On macOS and Windows, click the snowflake in the menu bar or taskbar notification area to choose **Pause snowfall**, **Clear drifts**, **Run screensaver**, any of the eight **Snow style** presets, any of the 16 **Light mode** presets, effect toggles, **Send Santa now**, **Dance party now** or **Quit Snowfall**. You can also control a running instance from a terminal with `snowfall-rune <command>`.
+
+On Linux, run these examples in the extracted folder. Use `./snowfall menu` to browse all commands. The [scene guide](../docs/usability.md) lists the lights, snow styles and characters. The [launcher reference](linux/README.txt) covers the other controls.
 
 ```sh
 ./snowfall start
@@ -90,7 +102,7 @@ Run these examples in the extracted folder. Use `./snowfall menu` to browse all 
 ./snowfall quit
 ```
 
-In v1.4.0, use `./snowfall` followed by `cyber`, `peppermint`, `fireice`, `rave` or `meteor` for the five new light shows. Run `./snowfall tour` to cycle through 14 patterns in 84 seconds. In Whiteout, Potato mode skips the drifting mist and limits the storm to 650 flakes per display. It still needs Vulkan.
+Use `cyber`, `peppermint`, `fireice`, `rave` or `meteor` (or **Light mode** in the tray menu) for the five extra light shows. Run `tour` (**Grand tour**) to cycle through 14 patterns in 84 seconds. In Whiteout (**Insane**), Potato mode skips the drifting mist and limits the storm to 650 flakes per display while rendering on the GPU.
 
 The shared settings file stays compatible with Standard and older Rune releases. They use Blizzard for Whiteout and Grand tour for a Rune-only light show, keeping other preferences such as Potato mode and disabled visitors. Rune stores the extra presets in `rune-presets` beside `settings` when it needs a fallback. It ignores those extra presets if another edition changes the shared values.
 

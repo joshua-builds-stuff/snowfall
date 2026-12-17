@@ -3,8 +3,8 @@
 **TL;DR** [Download Snowfall](#download-and-start) to put falling snow and Christmas lights over your windows on Windows, macOS or Omarchy Linux. Open the [offline screensaver](#offline-browser-screensaver) for a winter night sky, or [set up a fireplace on Google TV](#google-tv-and-android-tv).
 
 <!-- wtfm:revision -->
-> Documents **v1.4.0** (`839469f`) · Doc revision **8** · Updated 2026-12-16
-> Latest change: Added the Google TV source kit, emulator captures and Rune controls.
+> Documents **v1.4.0** (`e3c9650`) · Doc revision **9** · Updated 2026-12-16
+> Latest change: Added macOS and Windows Rune GPU downloads, tray controls and update scope.
 <!-- /wtfm:revision -->
 
 ## See it in action
@@ -26,8 +26,10 @@
 
 | Install guide | Download | Choose this for |
 | --- | --- | --- |
-| [Windows 11](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | x64 PCs |
-| [macOS 14 or later](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Apple silicon Macs |
+| [Windows 11 Standard](#windows-11) | [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) | x64 PCs, software rendering and signed updates |
+| [Windows 11 Rune GPU](#windows-11) | [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) | x64 PCs, DirectX 12 or Vulkan, Whiteout and native screensaver |
+| [macOS Standard](#macos) | [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) | Apple silicon Macs, macOS 14+, software rendering and signed updates |
+| [macOS Rune GPU](#macos) | [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) | Apple silicon Macs, macOS 14+, Metal overlay, Whiteout and native screensaver |
 | [Omarchy Standard](#start-on-omarchy) | [Snowfall-Omarchy.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Omarchy.tar.gz) | Linux on ARM64 or x86-64, software rendering |
 | [Omarchy Rune GPU](#start-on-omarchy) | [Snowfall-Rune.tar.gz](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune.tar.gz) | Linux on ARM64 or x86-64, Vulkan overlay, Whiteout and native screensaver |
 | [Google TV and Android TV](#google-tv-and-android-tv) | [Snowfall-GoogleTV-source.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-GoogleTV-source.zip) | Source kit and desktop installer. Requires a JDK and Android SDK |
@@ -37,20 +39,20 @@
 
 ### Windows 11
 
-The Windows executable is unsigned. If Windows blocks it, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
+The Windows executables are unsigned. If Windows blocks one, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
 
-1. Download [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) and [check the file](docs/security-audit.md#check-a-download). In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
-2. Move `Snowfall.exe` into that private folder. Keep the filename so automatic updates work. Double-click it to start.
-3. Click the snowflake in the taskbar notification area. Check the hidden icons arrow if needed. Choose **Pause and hide** to test it, then **Resume snowfall**.
+1. Download [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) for Standard or [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) for [Rune GPU](snowfall-rune/README.md), then [check the file](docs/security-audit.md#check-a-download). In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
+2. Move your chosen `.exe` into that private folder. Keep the filename `Snowfall.exe` on Standard so automatic updates work. Double-click it to start. Run one edition at a time.
+3. Click the snowflake in the taskbar notification area. Check the hidden icons arrow if needed. Choose **Pause and hide** (or **Pause snowfall** on Rune) to test it, then **Resume snowfall**. On Rune, you can also select **Run screensaver**.
 4. To stop, choose **Quit Snowfall**. Double-click the same file to start again.
 
 ### macOS
 
-Use an Apple silicon Mac with macOS 14 or later. The app has an ad hoc signature and no notarization. If macOS blocks it, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
+Use an Apple silicon Mac with macOS 14 or later. Each app has an ad hoc signature and no notarization. If macOS blocks it, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
 
-1. Download [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) and [check the file](docs/security-audit.md#check-a-download). Double-click the ZIP in Finder to extract `Snowfall.app`.
-2. In Finder, choose **Go → Home**. Create an `Applications` folder there if needed. Move the entire app into this folder (`~/Applications`) so your account can update it.
-3. Double-click **Snowfall**. Click the snowflake in the menu bar and choose **Send Santa now** to check the overlay.
+1. Download [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) for Standard (`Snowfall.app`) or [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) for [Rune GPU](snowfall-rune/README.md) (`Snowfall-Rune.app`), then [check the file](docs/security-audit.md#check-a-download). Double-click the ZIP in Finder to extract the app.
+2. In Finder, choose **Go → Home**. Create an `Applications` folder there if needed. Move the entire app into this folder (`~/Applications`). Standard requires a writable path so your account can update it. Run one edition at a time.
+3. Double-click the app. Click the snowflake in the menu bar and choose **Send Santa now** to check the overlay, or **Run screensaver** on Rune.
 4. Choose **Quit Snowfall** from that menu to stop. Reopen the app from `~/Applications`.
 
 ### Start on Omarchy
@@ -104,7 +106,7 @@ The [browser screensaver](docs/usability.md#run-the-screensaver) starts manually
 
 ## Automatic updates
 
-Starting with v1.3.0, the native desktop apps check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. Update the browser ZIP manually. For a TV, [reinstall with the original Android key](google-tv/README.md#update-or-troubleshoot).
+Starting with v1.3.0, the four auto-updated native packages (`Snowfall.exe`, `Snowfall-macOS-arm64.zip`, `Snowfall-Omarchy.tar.gz` and `Snowfall-Rune.tar.gz`) check for signed updates at startup and daily. Quit normally to apply a pending update. Give it a moment, then reopen Snowfall from its original location. On Linux, open a fresh terminal in that folder first. Standard Windows and Mac users can toggle **Automatic updates** in the snowflake menu. On Linux, use `./snowfall updates status`, `./snowfall updates on` or `./snowfall updates off` with either edition. Update the macOS and Windows Rune GPU downloads and the browser ZIP manually. For a TV, [reinstall with the original Android key](google-tv/README.md#update-or-troubleshoot).
 
 See [automatic updates](docs/updates.md) for install locations, opt-out, backup recovery and release setup.
 
@@ -119,7 +121,7 @@ See [automatic updates](docs/updates.md) for install locations, opt-out, backup 
 | Reduce CPU use | **Potato mode** | `./snowfall potato` |
 | Hide everything | **Pause and hide** | `./snowfall pause` |
 
-Try **Whiteout** with **Meteor shower** lights on [Rune GPU](snowfall-rune/README.md) or [TV](google-tv/README.md) in v1.4.0. On Rune, run `./snowfall insane` followed by `./snowfall meteor`. Both editions have 16 light choices and six Santa stunts, including a double corkscrew and fireworks. Windows, Mac and Standard Linux retain seven snow styles, 11 light choices and four stunts.
+Try **Whiteout** with **Meteor shower** lights on [Rune GPU](snowfall-rune/README.md) or [TV](google-tv/README.md). In Rune on Windows or macOS, choose **Snow style → Insane** and **Light mode → Meteor shower**, or select **Run screensaver**. On Linux Rune, run `./snowfall insane` followed by `./snowfall meteor`. Rune GPU and TV have eight snow styles, 16 light choices and six Santa stunts, including a double corkscrew and fireworks. Standard desktop builds retain seven snow styles, 11 light choices and four stunts.
 
 For a quiet desk, try **Flurries** and **Warm white**. Turn off **Occasional sleigh** and **Winter characters**. Snowfall remembers your choices. It leaves login, idle and lock settings alone.
 
@@ -136,7 +138,7 @@ These illustrations show placement on example desktops. The [screenshots above](
 - [Light modes, snow styles, characters and troubleshooting](docs/usability.md)
 - [TV installer, discovery and remote controls](google-tv/README.md)
 - [Linux launcher reference](linux/README.txt)
-- [Snowfall Rune GPU port (Rust/wgpu Linux overlay and native screensaver)](snowfall-rune/README.md)
+- [Snowfall Rune GPU port (Rust/wgpu overlay and native screensaver for Linux, macOS and Windows)](snowfall-rune/README.md)
 - [Builds, architecture, performance measurements and verification limits](docs/implementation.md)
 - [Security checks](docs/security-audit.md) and [release history](CHANGELOG.md)
 
