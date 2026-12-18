@@ -49,6 +49,9 @@ jobs:
         run: |
           $env:TEMP = $env:TMP = $env:LOCALAPPDATA
           go test ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Show which signed program stood in for the release publisher.
+          go test -count=1 -v -run 'TestWindowsSignedImage|TestWindowsPublisherPolicy' ./cmd/update
 
       - name: Build and self-test Snowfall.exe
         shell: cmd

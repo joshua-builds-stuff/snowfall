@@ -213,6 +213,10 @@ func signedProgram(t *testing.T) (string, string) {
 			}
 		}
 	}
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		// The release runner must exercise Windows verification, not skip it.
+		t.Fatal("no embedded Authenticode signature found on the runner")
+	}
 	t.Skip("no embedded Authenticode signature found on this machine")
 	return "", ""
 }
