@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	updates "snowfall/update"
+	"strings"
 	"testing"
 )
 
@@ -98,6 +99,9 @@ func TestTransition(t *testing.T) {
 		sku = "rune"
 	}
 	old, next := "1.2.0", "1.2.1"
+	if v := strings.Split(os.Getenv("SNOWFALL_TEST_VERSIONS"), ","); len(v) == 2 {
+		old, next = v[0], v[1]
+	}
 	load := func(v string) (updates.Files, []byte) {
 		b, err := os.ReadFile(filepath.Join(root, "fixture-"+v, "release", updates.Names[sku]))
 		if err != nil {
@@ -264,4 +268,52 @@ func mustRead(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// Check a real signed release build against the unsigned or ad hoc build it
+// replaces: both upgrade directions that must work, and the downgrade that
+// must not. The release workflow runs this before anything is published.
+func TestSignedRelease(t *testing.T) {
+	unsigned, signed := os.Getenv("SNOWFALL_TEST_UNSIGNED"), os.Getenv("SNOWFALL_TEST_SIGNED")
+	if unsigned == "" || signed == "" || runtime.GOOS == "linux" {
+		t.Skip("an unsigned and a signed Windows or Mac build required")
+	}
+	if err := platformCheck(unsigned, unsigned); err != nil {
+		t.Fatalf("unsigned build: %v", err)
+	}
+	if err := platformCheck(unsigned, signed); err != nil {
+		t.Fatalf("unsigned to signed: %v", err)
+	}
+	if err := platformCheck(signed, signed); err != nil {
+		t.Fatalf("signed to signed: %v", err)
+	}
+	if platformCheck(signed, unsigned) == nil {
+		t.Fatal("replaced a signed build with an unsigned one")
+	}
+}
+
+func TestStageOptionalTicket(t *testing.T) {
+	files := updates.Files{}
+	for name := range updates.Layout("mac") {
+		files[name] = []byte(name)
+	}
+	ticket := filepath.FromSlash(updates.MacTicket)
+	stapled := filepath.Join(private(t), "Snowfall.app")
+	if err := stage(stapled, "mac", files); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(stapled, ticket)); err != nil || string(b) != updates.MacTicket {
+		t.Fatalf("ticket not staged: %v", err)
+	}
+	delete(files, updates.MacTicket)
+	plain := filepath.Join(private(t), "Snowfall.app")
+	if err := stage(plain, "mac", files); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(plain, ticket)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("staged a ticket that the package does not have")
+	}
+	if _, err := os.Lstat(filepath.Join(plain, filepath.FromSlash(updates.MacApp))); err != nil {
+		t.Fatal(err)
+	}
 }

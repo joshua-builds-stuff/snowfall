@@ -24,6 +24,10 @@ const MaxFile = 64 << 20
 const MacHelper = "Contents/Helpers/snowfall-update"
 const MacApp = "Contents/MacOS/Snowfall"
 
+// MacTicket is the notarization ticket that `stapler staple` adds to a
+// Developer ID build. Ad hoc builds have none.
+const MacTicket = "Contents/CodeResources"
+
 var badPackage = errors.New("unexpected Snowfall package contents")
 
 // Exact relative names and executable bits. No archive path or mode is ever
@@ -33,7 +37,7 @@ func Layout(sku string) map[string]bool {
 	case "windows":
 		return map[string]bool{"Snowfall.exe": true}
 	case "mac":
-		return map[string]bool{MacHelper: true, MacApp: true, "Contents/Info.plist": false, "Contents/Resources/Snowfall.icns": false, "Contents/_CodeSignature/CodeResources": false}
+		return map[string]bool{MacHelper: true, MacApp: true, "Contents/Info.plist": false, "Contents/Resources/Snowfall.icns": false, "Contents/_CodeSignature/CodeResources": false, MacTicket: false}
 	case "standard", "rune":
 		prefix := "snowfall-"
 		if sku == "rune" {
@@ -48,6 +52,9 @@ func Layout(sku string) map[string]bool {
 	}
 	return nil
 }
+
+// Optional reports a Layout entry that a complete package may leave out.
+func Optional(sku, name string) bool { return sku == "mac" && name == MacTicket }
 
 func Unpack(sku, v string, b []byte) (Files, error) {
 	if len(b) > MaxAsset {
@@ -144,18 +151,31 @@ func helper(image []byte, os, arch, sku, v string) bool {
 	return settings["GOOS"] == os && settings["GOARCH"] == arch && (os != "linux" || bytes.Contains(image, []byte("snowfall-updater:"+sku)))
 }
 
+// Every file belongs to the layout, and every required entry is present.
+func complete(files Files, sku string) bool {
+	layout := Layout(sku)
+	for path := range files {
+		if _, ok := layout[path]; !ok {
+			return false
+		}
+	}
+	for path := range layout {
+		if _, ok := files[path]; !ok && Optional(sku, path) {
+			continue
+		}
+		if len(files[path]) == 0 || len(files[path]) > MaxFile {
+			return false
+		}
+	}
+	return len(layout) > 0
+}
+
 func Validate(files Files, sku, v string) error {
 	if _, err := Number(v); err != nil {
 		return err
 	}
-	layout := Layout(sku)
-	if len(files) != len(layout) || len(layout) == 0 {
+	if !complete(files, sku) {
 		return badPackage
-	}
-	for path := range layout {
-		if len(files[path]) == 0 || len(files[path]) > MaxFile {
-			return badPackage
-		}
 	}
 	switch sku {
 	case "windows":
@@ -203,7 +223,12 @@ func CheckPE(data []byte, v string) error {
 		return badPackage
 	}
 	h, ok := p.OptionalHeader.(*pe.OptionalHeader64)
-	if !ok || h.Subsystem != pe.IMAGE_SUBSYSTEM_WINDOWS_GUI || h.DataDirectory[pe.IMAGE_DIRECTORY_ENTRY_SECURITY] != (pe.DataDirectory{}) {
+	if !ok || h.Subsystem != pe.IMAGE_SUBSYSTEM_WINDOWS_GUI {
+		return badPackage
+	}
+	// An Authenticode signature is allowed here. The Windows helper decides
+	// whether its publisher is acceptable before it replaces anything.
+	if _, err := certificates(data, p, h); err != nil {
 		return badPackage
 	}
 	// Locate actual VERSIONINFO and RCDATA resources, without loading code.
@@ -221,6 +246,51 @@ func CheckPE(data []byte, v string) error {
 		return badPackage
 	}
 	return nil
+}
+
+// Signature returns the PKCS #7 blob of an embedded Authenticode signature,
+// or nil for an x64 image without a certificate table. It checks structure
+// only. It does not verify the signature.
+func Signature(data []byte) ([]byte, error) {
+	p, err := pe.NewFile(bytes.NewReader(data))
+	if err != nil {
+		return nil, badPackage
+	}
+	h, ok := p.OptionalHeader.(*pe.OptionalHeader64)
+	if !ok || p.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
+		return nil, badPackage
+	}
+	return certificates(data, p, h)
+}
+
+// The certificate table sits outside every section, at the very end of the
+// file, so the signed bytes cannot hide data after it. Accept exactly one
+// PKCS #7 entry of the kind signtool and SignPath write.
+func certificates(data []byte, p *pe.File, h *pe.OptionalHeader64) ([]byte, error) {
+	if h.NumberOfRvaAndSizes <= pe.IMAGE_DIRECTORY_ENTRY_SECURITY {
+		return nil, badPackage
+	}
+	dir := h.DataDirectory[pe.IMAGE_DIRECTORY_ENTRY_SECURITY]
+	if dir == (pe.DataDirectory{}) {
+		return nil, nil
+	}
+	start, size, total := uint64(dir.VirtualAddress), uint64(dir.Size), uint64(len(data))
+	if start%8 != 0 || size < 16 || start+size != total {
+		return nil, badPackage
+	}
+	for _, s := range p.Sections {
+		if uint64(s.Offset)+uint64(s.Size) > start {
+			return nil, badPackage
+		}
+	}
+	entry := data[start:]
+	length := uint64(binary.LittleEndian.Uint32(entry))
+	const revision2, pkcsSignedData = 0x0200, 0x0002
+	if length <= 8 || (length+7)&^7 != size || binary.LittleEndian.Uint16(entry[4:]) != revision2 ||
+		binary.LittleEndian.Uint16(entry[6:]) != pkcsSignedData {
+		return nil, badPackage
+	}
+	return entry[8:length], nil
 }
 
 func resource(b []byte, base uint32, kind, id int) []byte {

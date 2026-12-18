@@ -146,6 +146,9 @@ func stage(target, sku string, files updates.Files) error {
 		return err
 	}
 	for name, executable := range updates.Layout(sku) {
+		if _, ok := files[name]; !ok && updates.Optional(sku, name) {
+			continue
+		}
 		path := filepath.Join(target, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
