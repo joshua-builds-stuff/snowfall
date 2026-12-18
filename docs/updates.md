@@ -59,14 +59,36 @@ The release tooling signs a canonical JSON payload with Ed25519 under a Snowfall
 
 The updater holds a per-install lock, stages on the same filesystem and compares the installed and staged files again after the exit wait. It exchanges directories atomically on Linux and macOS. On Windows it saves and flushes the previous executable before a same-volume replacement. If verification immediately after replacement fails, it checks the target identity and backup before attempting rollback. It does not monitor later launches for crashes.
 
-The current trust policy accepts ad hoc Mac bundles only after strict signature checks and Windows images without a certificate table. It declines developer-signed or Authenticode-signed installations until a publisher policy is added. Manifest signing neither notarizes a Mac app nor adds a Windows publisher certificate.
+Manifest signing is separate from code signing. It neither notarizes a Mac app nor adds a Windows publisher certificate.
+
+### Publisher policy
+
+Releases up to and including v1.5.0 are unsigned on Windows and ad hoc signed on macOS. [Signed builds are planned](../README.md#code-signing-policy). The helper in v1.3.0 to v1.5.0 accepts only an ad hoc Mac bundle and a Windows image without a certificate table.
+
+Later helpers keep accepting those builds and also accept a build signed by the release publisher. On every check, for both the installed copy and the downloaded one:
+
+| Platform | Accepted | Stops the update |
+| --- | --- | --- |
+| Windows | No certificate table, or an embedded Authenticode signature that Windows verifies and whose signer is `SignPath Foundation`. | Any other signer, a signature Windows rejects, a malformed certificate table or data after it. |
+| macOS | An ad hoc signature, or a Developer ID signature from team `W9U4FBUB9Q` for `local.snowfall.desktop`, with or without a stapled notarization ticket. The whole bundle must pass a strict check. | Any other identity, a broken seal or an unexpected file. |
+
+The helper never replaces a signed installation with an unsigned or ad hoc build. The pinned identities are in `updater/publisher.go`. Windows verifies the signature without prompts or revocation downloads. It can still fetch a missing certificate from Microsoft or the certificate authority to complete the chain.
+
+### Moving an existing install to signed builds
+
+An install of v1.3.0 to v1.5.0 cannot install a signed package. Its helper rejects the Windows certificate table and the Mac notarization ticket, then keeps the current version without a message. Such an install needs two steps:
+
+1. A **bridge release** that ships the new helper inside packages the old helper accepts: an unsigned `Snowfall.exe` and an ad hoc `Snowfall-macOS-arm64.zip`. This is the default. `SIGN_AUTO_UPDATED_PACKAGES` in `.github/workflows/release.yml` is `'false'`.
+2. A later release with that switch set to `'true'`. Installs that reached the bridge update to the signed build automatically.
+
+An install that never runs while the bridge is the latest release stays on its old version. [Install the latest download once](../README.md#download-and-start) by hand. The Linux packages and the Rune GPU downloads for Windows and macOS are unaffected. The Rune GPU downloads are signed as soon as signing is configured.
 
 ## Release setup for maintainers
 
 1. Use Go 1.26.x and keep the existing `updater/public-key.txt` for every Snowfall release. Generating a new key would break automatic updates for existing clients. Only for a new, independent distribution, run `go run ./cmd/sign keygen /private/path/outside-the-repository` inside `updater/` on a trusted offline system. Back up the Base64 seed securely and commit only the public key with a final LF.
 2. Configure a protected GitHub environment named `snowfall-release`. Restrict deployment to trusted version tags, protect tag creation and require review of the tagged code and workflow before exposing the signing secret. Store the seed as environment secret `SNOWFALL_SIGNING_SEED`. Keep it out of repository files, logs and build jobs. A key change requires a new manual bootstrap for users pinned to the previous key.
-3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, both Mac `Info.plist` short versions (`src/Info.plist` and `snowfall-rune/macos/Info.plist`), both Windows version fields and file version string, Rune Cargo manifest and lockfile. Increment both Mac bundle build numbers. Review all changes before tagging. Never move a published tag or overwrite an existing release.
-4. Normal CI tests the clients, validates the four auto-updated native packages with a disposable signing key and exercises Linux transitions. Packaging also builds the macOS and Windows Rune GPU downloads, extracts the TV source kit and tests its installer. The protected publish job checks the exact tag and seed, signs the four auto-updated native entries and creates a release. `SHA256SUMS` covers all eight downloads. The macOS and Windows Rune builds, browser ZIP and TV source kit stay outside the signed native manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
+3. Use a new stable `vX.Y.Z` tag. Match the three-part version in `updater/VERSION`, both Mac `Info.plist` short versions (`src/Info.plist` and `snowfall-rune/macos/Info.plist`), both Windows version fields and the file and product version strings in `src/windows.rc`, Rune Cargo manifest and lockfile. The Rune Windows executable takes its version resource from the Cargo manifest. Increment both Mac bundle build numbers. Review all changes before tagging. Never move a published tag or overwrite an existing release.
+4. Normal CI tests the clients, validates the four auto-updated native packages with a disposable signing key and exercises Linux transitions. Packaging also builds the macOS and Windows Rune GPU downloads, extracts the TV source kit and tests its installer. On a version tag, the [signing job](implementation.md#release-signing) first replaces the configured Windows and macOS builds with publisher-signed ones, so `SHA256SUMS` and the manifest describe the signed files. The protected publish job checks the exact tag and seed, signs the four auto-updated native entries and creates a release. `SHA256SUMS` covers all eight downloads. The macOS and Windows Rune builds, browser ZIP and TV source kit stay outside the signed native manifest. A missing or mismatched key stops publication. Keep the newest supported stable release marked latest. The first configured release establishes client trust for subsequent releases.
 
 ## Local verification
 
@@ -74,6 +96,7 @@ Run `go test ./...` and `go vet ./...` from `updater/` under an ordinary account
 
 - Run `go run ./cmd/sign check /path/to/release` from `updater/` with the four complete native downloads built from the same source and key. This checks package structure and performs an in-memory signing round trip. It writes no manifest.
 - From the repository root on Linux, run `./tests/update-transitions.sh /path/to/stage` with the two assembled dual-architecture folders used by the release workflow. It creates temporary packages and exercises both editions without launching clients or contacting the update service.
-- For native fixture tests, set `SNOWFALL_TEST_FIXTURES` to a temporary directory containing `fixture-1.2.0/release/` and `fixture-1.2.1/release/`. Build both test versions with the same verification key and matching native version fields. Keep each Windows helper at `fixture-<version>/build/snowfall-update.exe`. Run `go test -count=1 -v ./cmd/update`. Set `SNOWFALL_TEST_RUNE=1` for Rune. The tests inject a local download source and a disposable signing key. With an isolated test key embedded and a real test manifest in the second release folder, set `SNOWFALL_TEST_SIGNED=1` to verify that manifest instead. These overrides exist only in test code.
+- To check a publisher-signed build against the build it replaces, set `SNOWFALL_TEST_UNSIGNED` and `SNOWFALL_TEST_SIGNED` to the two `Snowfall.exe` files or `Snowfall.app` bundles and run `go test -count=1 -v -run TestSignedRelease ./cmd/update`. The release workflow does this before it packages a signed build.
+- For native fixture tests, set `SNOWFALL_TEST_FIXTURES` to a temporary directory containing `fixture-1.2.0/release/` and `fixture-1.2.1/release/`. Set `SNOWFALL_TEST_VERSIONS` to two other versions, such as `1.5.0,1.5.1`, to use differently numbered fixtures. Build both test versions with the same verification key and matching native version fields. Keep each Windows helper at `fixture-<version>/build/snowfall-update.exe`. Run `go test -count=1 -v ./cmd/update`. Set `SNOWFALL_TEST_RUNE=1` for Rune. The tests inject a local download source and a disposable signing key. With an isolated test key embedded and a real test manifest in the second release folder, set `SNOWFALL_TEST_SIGNED=1` to verify that manifest instead. These overrides exist only in test code.
 
 Local tests used disposable builds and a simulated download source. They covered Windows 11 x64 with MSVC and a cross-built Go helper, Apple silicon, Linux ARM64 in a VM and Linux x86-64 under emulation. They exercised opt-out, interruption, concurrency, modified packages, rollback and successful transitions. See the [release checks](implementation.md#what-was-checked) for the hosted workflow and public downloads. These checks did not upgrade a live installation.

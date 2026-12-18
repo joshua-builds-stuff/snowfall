@@ -116,6 +116,50 @@ The Windows build links the C++ runtime statically. The Mac build targets the ho
 
 [`snowfall-rune`](../snowfall-rune/README.md) provides a GPU-accelerated Rust/wgpu edition for Linux (Wayland and Vulkan, built with `./snowfall-rune/build.sh` into `dist/Snowfall-Rune/snowfall`), macOS 14+ ARM64 (Metal, `Snowfall-Rune.app`) and Windows 11 x64 (DirectX 12 or Vulkan, `Snowfall-Rune-Windows-x64.exe`). Build and test it from `snowfall-rune/` with `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `cargo build --locked --release`. On Linux it shares `$XDG_CONFIG_HOME/snowfall/settings`, the Unix control socket and the common launcher commands with the C++ build. On macOS and Windows it provides a native menu bar or system tray icon, a **Run screensaver** action and the [extra scene controls](usability.md#choose-the-lights).
 
+## Release signing
+
+Releases up to and including v1.5.0 are unsigned on Windows and ad hoc signed on macOS. The release workflow can sign later ones. Signing runs only for a `v*` tag and only for a platform whose variable below is set. Every other build skips the signing jobs and packages the same unsigned files as before.
+
+```mermaid
+flowchart TD
+    A[Build and test jobs] --> B{Version tag and signing configured?}
+    B -->|No| P[Package unsigned builds]
+    B -->|Yes| C[Approve the sign job]
+    C --> D[macOS: Developer ID, hardened runtime, notarize, staple]
+    C --> E[Windows: one SignPath request, approved in SignPath]
+    E --> F[Verify Authenticode on Windows]
+    D --> G[Package signed builds, SHA256SUMS]
+    F --> G
+    G --> H[Approve the publish job]
+    H --> I[Sign the update manifest and publish]
+```
+
+| Step | What happens |
+| --- | --- |
+| Build jobs | Unchanged, and they hold no signing credentials. Each macOS job also signs a throwaway copy ad hoc with the hardened runtime and runs it, so `sign-mac.sh` is exercised on every build. |
+| `sign` | Runs in the protected `snowfall-release` environment on a macOS runner. `sign-mac.sh` signs nested executables first, then the bundle, with the hardened runtime and a secure timestamp. Snowfall needs no entitlements. `notarize-mac.sh` submits each app to Apple, staples the ticket, checks it with `codesign`, `stapler` and `spctl`, and writes the final ZIP from the stapled app. For Windows, the job uploads the executables as one artifact and submits one SignPath request. |
+| `windows-signed` | On a Windows runner, checks each returned executable: a valid Authenticode signature from SignPath Foundation with a timestamp, product name Snowfall, the release version and a smoke run. It also runs the updater's own acceptance test. |
+| `package` | Replaces the unsigned files with the signed ones before it computes `SHA256SUMS` and checks the four auto-updated packages. It fails if an expected signed file is missing. |
+| `publish` | Unchanged. It signs the update manifest and creates the release. |
+
+A release needs two approvals in GitHub, in this order: the `sign` job, then the `publish` job. Once SignPath is configured, the Windows signing request also needs an approval in SignPath between the two. The `sign` job waits up to four hours for it.
+
+`SIGN_AUTO_UPDATED_PACKAGES` at the top of the workflow decides whether `Snowfall.exe` and `Snowfall-macOS-arm64.zip` are signed. It starts as `'false'` because [existing installs need a bridge release first](updates.md#moving-an-existing-install-to-signed-builds). The Rune GPU downloads are signed whenever their platform is configured.
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `APPLE_TEAM_ID` | Repository variable | Turns macOS signing on. The team ID, `W9U4FBUB9Q`. |
+| `APPLE_DEVELOPER_ID_P12_BASE64`, `APPLE_DEVELOPER_ID_P12_PASSWORD` | Environment secrets | The Developer ID Application certificate and key. The job adds Apple's Developer ID G2 intermediate itself. |
+| `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` | Environment secrets | App Store Connect API key for notarization. |
+| `SIGNPATH_ORGANIZATION_ID` | Repository variable | Turns Windows signing on. |
+| `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` | Repository variables | The SignPath project and signing policy. |
+| `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` | Repository variable, optional | Omit it to use the project's default artifact configuration. |
+| `SIGNPATH_API_TOKEN` | Environment secret | Submits the signing request. |
+
+Keep the secrets in the `snowfall-release` environment. Its reviewers and `v*` tag rule then guard them. The two variables that turn signing on must be repository variables, because GitHub decides whether to run the job before it loads the environment. Paste `.signpath/artifact-configuration.xml` into the SignPath project. It requires the product name Snowfall and the release version on each executable. `Snowfall.exe` still embeds an unsigned update helper.
+
+To sign a local build, set `SNOWFALL_SIGN_IDENTITY` to a Developer ID Application identity and run `./build-mac.sh`. Then run `./notarize-mac.sh dist/Snowfall.app release/Snowfall-macOS-arm64.zip` with `APPLE_API_KEY_PATH`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER_ID` set.
+
 ## Screensaver and rendering cost
 
 Open `saver/index.html` with its three local scripts. **Start with GPU** requests WebGL2. The sky shader animates the aurora and stars. Two cached scenery textures move at different rates. A second pass draws the snow as point sprites. Canvas 2D draws the garland and sleigh on top. The GPU path follows browser animation frames with a 3840 × 2160 pixel budget. The actual frame rate depends on the system.
