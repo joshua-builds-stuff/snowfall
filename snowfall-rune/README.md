@@ -72,7 +72,7 @@ cargo build --manifest-path snowfall-rune/Cargo.toml --locked --release
 ./snowfall-rune/target/release/snowfall-rune --edition
 ```
 
-Launching the binary with no arguments on macOS or Windows runs the desktop overlay and registers the snowflake menu. On macOS, `.github/workflows/release.yml` packages `Snowfall-Rune.app` with `snowfall-rune/macos/Info.plist`, generates `Snowfall.icns` from `src/mac.mm`, and signs the bundle ad hoc.
+Launching the binary with no arguments on macOS or Windows runs the desktop overlay and registers the snowflake menu. On macOS, `.github/workflows/release.yml` packages `Snowfall-Rune.app` with `snowfall-rune/macos/Info.plist`, generates `Snowfall.icns` from `src/mac.mm`, and signs the bundle ad hoc. A tagged release can replace that signature with a Developer ID signature and notarization ([release signing](../docs/implementation.md#release-signing)). On Windows, `build.rs` embeds the product name and version.
 
 From the `snowfall-rune/` source directory, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` exercise the simulation, light choreography,
 preference packing, tray menu coverage, platform layout math and failed screensaver startup.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"debug/pe"
 	"errors"
 	"io"
 	"os"
@@ -70,7 +69,7 @@ func parentImage(parent windows.Handle, current string) (string, error) {
 			return "", errors.New("invalid Snowfall executable size")
 		}
 	}
-	if err := unsignedImage(target); err != nil {
+	if _, err := signedImage(target); err != nil {
 		return "", err
 	}
 	image, err := os.ReadFile(target)
@@ -139,27 +138,84 @@ func lockFile(f *os.File) error {
 	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
 }
 
-// The current release channel ships unsigned Windows binaries with a signed
-// update manifest. A certificate table needs a separate publisher policy.
-// Reject even malformed signatures rather than stripping or changing trust.
-func platformCheck(target, staged string) error {
-	if err := unsignedImage(target); err != nil {
-		return err
-	}
-	return unsignedImage(staged)
-}
-
-func unsignedImage(path string) error {
-	image, err := pe.Open(path)
+// Releases up to v1.5.0 are unsigned. Later ones may carry an Authenticode
+// signature from the release publisher. Accept an image without a
+// certificate table, or one whose embedded signature Windows verifies and
+// whose signer is that publisher. Never strip or change trust: an unknown
+// or damaged signature stops the update, and so does replacing a signed
+// installation with an unsigned build.
+func platformCheck(previous, next string) error {
+	was, err := signedImage(previous)
 	if err != nil {
 		return err
 	}
-	defer image.Close()
-	h, ok := image.OptionalHeader.(*pe.OptionalHeader64)
-	if !ok || image.Machine != pe.IMAGE_FILE_MACHINE_AMD64 ||
-		h.NumberOfRvaAndSizes <= pe.IMAGE_DIRECTORY_ENTRY_SECURITY ||
-		h.DataDirectory[pe.IMAGE_DIRECTORY_ENTRY_SECURITY] != (pe.DataDirectory{}) {
-		return errors.New("unsupported or signed Windows image")
+	now, err := signedImage(next)
+	if err != nil {
+		return err
+	}
+	if was && !now {
+		return errors.New("refusing to replace a signed Snowfall with an unsigned build")
+	}
+	return nil
+}
+
+// Report whether an acceptable image is signed. Hold the file open without
+// write sharing so Windows verifies the bytes that were inspected.
+func signedImage(path string) (bool, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false, err
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return false, err
+	}
+	file := os.NewFile(uintptr(h), path)
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, updates.MaxAsset+1))
+	if err != nil || len(data) > updates.MaxAsset {
+		return false, errors.New("unreadable or oversized Windows image")
+	}
+	blob, err := updates.Signature(data)
+	if err != nil {
+		return false, errors.New("unsupported Windows image or certificate table")
+	}
+	if blob == nil {
+		return false, nil
+	}
+	signer, err := updates.Signer(blob)
+	if err != nil {
+		return false, err
+	}
+	if signer != publisher {
+		return false, errors.New("unexpected Authenticode publisher")
+	}
+	return true, verifyTrust(name, h)
+}
+
+// Tests substitute a publisher that signed a file on the test machine.
+var publisher = updates.WindowsPublisher
+
+// Ask Windows to verify the embedded signature, its hash of the image and
+// its certificate chain. No prompts and no revocation downloads.
+func verifyTrust(path *uint16, file windows.Handle) error {
+	info := windows.WinTrustFileInfo{FilePath: path, File: file}
+	info.Size = uint32(unsafe.Sizeof(info))
+	data := windows.WinTrustData{
+		UIChoice:                        windows.WTD_UI_NONE,
+		RevocationChecks:                windows.WTD_REVOKE_NONE,
+		UnionChoice:                     windows.WTD_CHOICE_FILE,
+		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&info),
+		StateAction:                     windows.WTD_STATEACTION_VERIFY,
+		ProvFlags:                       windows.WTD_REVOCATION_CHECK_NONE | windows.WTD_DISABLE_MD2_MD4,
+	}
+	data.Size = uint32(unsafe.Sizeof(data))
+	err := windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &data)
+	data.StateAction = windows.WTD_STATEACTION_CLOSE
+	windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &data)
+	if err != nil {
+		return errors.Join(errors.New("Authenticode verification failed"), err)
 	}
 	return nil
 }

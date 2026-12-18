@@ -15,5 +15,9 @@ cp src/Info.plist "$app/Contents/"
 "$app/Contents/MacOS/Snowfall" --icons
 iconutil -c icns build/Snowfall.iconset -o "$app/Contents/Resources/Snowfall.icns"
 codesign --force --sign - "$app"
+# Optional: replace the ad hoc signature with a Developer ID one.
+if [ -n "${SNOWFALL_SIGN_IDENTITY:-}" ]; then
+    ./sign-mac.sh "$app"
+fi
 codesign --verify --strict --deep "$app"
 "$app/Contents/MacOS/Snowfall" --self-test

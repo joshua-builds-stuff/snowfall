@@ -29,7 +29,7 @@ flowchart LR
 3. Open `SHA256SUMS` as text. Compare all 64 characters with the row for your file. Uppercase and lowercase letters are equivalent.
 4. If the row is missing or the values differ, stop. Otherwise, follow the [installation steps](../README.md#download-and-start). The [Omarchy commands](../README.md#start-on-omarchy) do this comparison for you.
 
-A match confirms that your file agrees with the published checksum. Both files come from the same source. It does not prove who published the file. The Windows build is unsigned. The Mac build has an ad hoc signature and no notarization. Future [native updates](updates.md#how-a-release-is-trusted) use a separate signed manifest.
+A match confirms that your file agrees with the published checksum. Both files come from the same source. It does not prove who published the file. In releases up to and including v1.5.0, the Windows builds are unsigned and the Mac builds have an ad hoc signature and no notarization. [Signed builds are planned](../README.md#code-signing-policy). Future [native updates](updates.md#how-a-release-is-trusted) use a separate signed manifest.
 
 See Microsoft's [Get-FileHash reference](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1) for the PowerShell command.
 

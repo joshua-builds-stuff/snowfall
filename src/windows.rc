@@ -11,9 +11,12 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
+   VALUE "CompanyName", "Joshua Gardiner"
    VALUE "FileDescription", "Snowfall desktop snow"
    VALUE "FileVersion", "1.5.0"
+   VALUE "LegalCopyright", "Copyright (c) 2026 Joshua Gardiner"
    VALUE "ProductName", "Snowfall"
+   VALUE "ProductVersion", "1.5.0"
    VALUE "OriginalFilename", "Snowfall.exe"
   END
  END

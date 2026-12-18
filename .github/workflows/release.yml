@@ -22,6 +22,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+env:
+  # Publisher signing of the two packages that update themselves on Windows
+  # and macOS: Snowfall.exe and Snowfall-macOS-arm64.zip. Installs of v1.3.0
+  # to v1.5.0 refuse a signed package, so the first release with the new
+  # updater must still ship them unsigned and ad hoc signed. Set this to
+  # 'true' for the release after that one. See docs/updates.md. The Rune GPU
+  # downloads for Windows and macOS do not update themselves and are signed
+  # whenever signing is configured.
+  SIGN_AUTO_UPDATED_PACKAGES: 'false'
+
 jobs:
   windows:
     name: Windows 11 x64 (C++ Overlay)
@@ -39,6 +49,9 @@ jobs:
         run: |
           $env:TEMP = $env:TMP = $env:LOCALAPPDATA
           go test ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Show which signed program stood in for the release publisher.
+          go test -count=1 -v -run 'TestWindowsSignedImage|TestWindowsPublisherPolicy' ./cmd/update
 
       - name: Build and self-test Snowfall.exe
         shell: cmd
@@ -47,6 +60,15 @@ jobs:
       - name: Run Windows control tests
         shell: cmd
         run: test-windows.cmd
+
+      - name: Check the product name and version in Snowfall.exe
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw updater/VERSION).Trim()
+          $info = (Get-Item dist/Snowfall.exe).VersionInfo
+          if ($info.ProductName -ne 'Snowfall') { throw "Unexpected product name: $($info.ProductName)" }
+          if ($info.ProductVersion -ne $version) { throw "Product version $($info.ProductVersion) is not $version" }
+          if ($info.FileVersion -ne $version) { throw "File version $($info.FileVersion) is not $version" }
 
       - name: Upload Snowfall.exe
         uses: actions/upload-artifact@v4
@@ -74,6 +96,20 @@ jobs:
 
       - name: Run macOS UI harness
         run: ./test-mac.sh
+
+      # Release builds are signed with the hardened runtime. Rehearse the
+      # same script ad hoc on throwaway copies so every build proves that
+      # the app, its update helper and the UI harness still run that way.
+      - name: Rehearse hardened runtime signing on a copy
+        run: |
+          mkdir -p build/hardened
+          cp -R dist/Snowfall.app build/hardened/
+          SNOWFALL_SIGN_IDENTITY=- ./sign-mac.sh build/hardened/Snowfall.app
+          build/hardened/Snowfall.app/Contents/MacOS/Snowfall --self-test
+          build/hardened/Snowfall.app/Contents/Helpers/snowfall-update
+          cp build/MacUITest build/hardened/MacUITest
+          codesign --force --options runtime --timestamp=none --sign - build/hardened/MacUITest
+          build/hardened/MacUITest
 
       - name: Package Snowfall-macOS-arm64.zip
         run: |
@@ -238,6 +274,13 @@ jobs:
           "$app/Contents/MacOS/snowfall-rune" --edition
           ditto -c -k --norsrc --keepParent "$app" release/Snowfall-Rune-macOS-arm64.zip
 
+      - name: Rehearse hardened runtime signing on a copy
+        run: |
+          mkdir -p build/hardened
+          cp -R dist/Snowfall-Rune.app build/hardened/
+          SNOWFALL_SIGN_IDENTITY=- ./sign-mac.sh build/hardened/Snowfall-Rune.app
+          test "$(build/hardened/Snowfall-Rune.app/Contents/MacOS/snowfall-rune --edition)" = snowfall-client:rune
+
       - name: Upload Snowfall-Rune-macOS-arm64.zip
         uses: actions/upload-artifact@v4
         with:
@@ -281,6 +324,15 @@ jobs:
           $ed = (Get-Content -Raw $outFile).Trim()
           if ($ed -ne "snowfall-client:rune") { throw "Unexpected edition: $ed" }
 
+      - name: Check the product name and version in Snowfall-Rune-Windows-x64.exe
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw updater/VERSION).Trim()
+          $info = (Get-Item release/Snowfall-Rune-Windows-x64.exe).VersionInfo
+          if ($info.ProductName -ne 'Snowfall') { throw "Unexpected product name: $($info.ProductName)" }
+          if ($info.ProductVersion -ne $version) { throw "Product version $($info.ProductVersion) is not $version" }
+          if ($info.FileVersion -ne $version) { throw "File version $($info.FileVersion) is not $version" }
+
       - name: Upload Snowfall-Rune-Windows-x64.exe
         uses: actions/upload-artifact@v4
         with:
@@ -319,9 +371,300 @@ jobs:
           path: release/Snowfall-Screensaver.zip
           if-no-files-found: error
 
+  # Publisher signing for tagged releases. It runs only for a v* tag and only
+  # for the platforms whose signing is configured, so branch and pull request
+  # builds skip it and package the unsigned builds unchanged.
+  #
+  # The credentials live in the protected snowfall-release environment. One
+  # job uses them for both platforms so that a release needs one approval
+  # here, then one for publication. Everything that reaches this job was
+  # built on GitHub-hosted runners in this same workflow run.
+  sign:
+    name: Sign release builds
+    needs: [windows, macos, macos-rune, windows-rune]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && (vars.APPLE_TEAM_ID != '' || vars.SIGNPATH_ORGANIZATION_ID != '') }}
+    environment: snowfall-release
+    runs-on: macos-15
+    timeout-minutes: 330
+    permissions:
+      actions: read
+      contents: read
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64
+          path: artifacts/macos-arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-rune-arm64
+          path: artifacts/macos-rune-arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: artifacts/windows-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-rune-x64
+          path: artifacts/windows-rune-x64
+
+      - name: Extract the macOS apps
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        run: |
+          mkdir -p work adhoc signed
+          ditto -x -k artifacts/macos-rune-arm64/Snowfall-Rune-macOS-arm64.zip work
+          if [ "$SIGN_AUTO_UPDATED_PACKAGES" = true ]; then
+            ditto -x -k artifacts/macos-arm64/Snowfall-macOS-arm64.zip work
+            ditto -x -k artifacts/macos-arm64/Snowfall-macOS-arm64.zip adhoc
+          fi
+          ls work
+
+      # The certificate goes into a keychain that exists only for this job.
+      # The .p12 holds the certificate and its key. Apple's intermediate
+      # comes from Apple and is checked against a pinned digest.
+      - name: Import the Developer ID certificate
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        env:
+          P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          INTERMEDIATE_SHA256: f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+        run: |
+          set -euo pipefail
+          if [ -z "$P12_BASE64" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "APPLE_TEAM_ID is set, but the Developer ID certificate secrets are missing from the snowfall-release environment." >&2
+            exit 1
+          fi
+          keychain=$RUNNER_TEMP/snowfall-signing.keychain-db
+          password=$(openssl rand -hex 24)
+          printf %s "$P12_BASE64" | base64 --decode >"$RUNNER_TEMP/developer-id.p12"
+          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
+            -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          echo "$INTERMEDIATE_SHA256  $RUNNER_TEMP/DeveloperIDG2CA.cer" | shasum -a 256 -c -
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" \
+            -f pkcs12 -T /usr/bin/codesign >/dev/null
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          # Already present if the .p12 carried the chain.
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" >/dev/null 2>&1 || true
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application/ && index($0, team) { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "No valid Developer ID Application identity for team $APPLE_TEAM_ID in the imported certificate." >&2
+            exit 1
+          fi
+          echo "SNOWFALL_SIGN_IDENTITY=$identity" >>"$GITHUB_ENV"
+          echo "SNOWFALL_SIGN_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
+
+      - name: Sign the macOS apps with the hardened runtime
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        run: |
+          for app in work/*.app; do
+            ./sign-mac.sh "$app"
+          done
+
+      - name: Remove the signing keychain
+        if: ${{ always() }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/snowfall-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+
+      # Apple can take a while, mostly for a team's first submissions.
+      - name: Notarize, staple and package the macOS apps
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        env:
+          API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/notary-api-key.p8
+          SNOWFALL_NOTARY_TIMEOUT: 60m
+        run: |
+          set -euo pipefail
+          if [ -z "$API_KEY_P8_BASE64" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER_ID" ]; then
+            echo "APPLE_TEAM_ID is set, but the notarization secrets are missing from the snowfall-release environment." >&2
+            exit 1
+          fi
+          (umask 077 && printf %s "$API_KEY_P8_BASE64" | base64 --decode >"$APPLE_API_KEY_PATH")
+          ./notarize-mac.sh work/Snowfall-Rune.app signed/Snowfall-Rune-macOS-arm64.zip
+          if [ -d work/Snowfall.app ]; then
+            ./notarize-mac.sh work/Snowfall.app signed/Snowfall-macOS-arm64.zip
+          fi
+
+      - name: Remove the notarization key
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/notary-api-key.p8"
+
+      # No credentials are left on the runner from here on. Check what users
+      # will download: extract each final ZIP and run the stapled app.
+      - name: Check the signed macOS downloads
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p check
+          for zip in signed/*.zip; do
+            ditto -x -k "$zip" check
+          done
+          for app in check/*.app; do
+            codesign --verify --strict --deep --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
+          test "$(check/Snowfall-Rune.app/Contents/MacOS/snowfall-rune --edition)" = snowfall-client:rune
+          if [ -d check/Snowfall.app ]; then
+            check/Snowfall.app/Contents/MacOS/Snowfall --self-test
+            # The updater in this build must accept the move from the ad hoc
+            # build to this one, and refuse the way back.
+            (cd updater && SNOWFALL_TEST_UNSIGNED="$GITHUB_WORKSPACE/adhoc/Snowfall.app" \
+              SNOWFALL_TEST_SIGNED="$GITHUB_WORKSPACE/check/Snowfall.app" \
+              go test -count=1 -v -run TestSignedRelease ./cmd/update)
+          fi
+
+      - name: Upload the signed macOS downloads
+        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-macos
+          path: signed/*.zip
+          if-no-files-found: error
+
+      # Windows: SignPath Foundation signs after a manual approval there.
+      # One request covers every executable of the release. SignPath fetches
+      # this artifact from GitHub itself and checks where it was built.
+      - name: Collect the Windows executables for one signing request
+        id: windows
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          mkdir -p windows-unsigned
+          cp artifacts/windows-rune-x64/Snowfall-Rune-Windows-x64.exe windows-unsigned/
+          if [ "$SIGN_AUTO_UPDATED_PACKAGES" = true ]; then
+            cp artifacts/windows-x64/Snowfall.exe windows-unsigned/
+          fi
+          echo "version=$(cat updater/VERSION)" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the unsigned Windows executables
+        id: windows-unsigned
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: windows-unsigned/*.exe
+          if-no-files-found: error
+
+      # Waits for the approval in SignPath, for up to four hours.
+      - name: Request Authenticode signatures from SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.windows-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.windows.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: windows-signed
+
+      - name: Upload the signed Windows executables
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows
+          path: windows-signed/*.exe
+          if-no-files-found: error
+
+  # Authenticode can only be checked on Windows. Nothing here needs a secret.
+  windows-signed:
+    name: Verify signed Windows builds
+    needs: sign
+    if: ${{ needs.sign.result == 'success' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: updater/go.sum
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: artifacts/windows-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-unsigned
+          path: artifacts/windows-unsigned
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-windows
+          path: artifacts/signed-windows
+
+      - name: Check the signatures, publisher and version of each executable
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw updater/VERSION).Trim()
+          $submitted = @(Get-ChildItem artifacts/windows-unsigned -Filter *.exe | ForEach-Object Name | Sort-Object)
+          $signed = @(Get-ChildItem artifacts/signed-windows -Filter *.exe | ForEach-Object Name | Sort-Object)
+          if (-not $signed -or (Compare-Object $submitted $signed)) { throw "Submitted $submitted but received $signed" }
+          foreach ($name in $signed) {
+            $path = Join-Path artifacts/signed-windows $name
+            $signature = Get-AuthenticodeSignature $path
+            if ($signature.Status -ne 'Valid') { throw "$name signature: $($signature.Status) $($signature.StatusMessage)" }
+            $publisher = $signature.SignerCertificate.GetNameInfo('SimpleName', $false)
+            if ($publisher -ne 'SignPath Foundation') { throw "$name is signed by $publisher" }
+            if (-not $signature.TimeStamperCertificate) { throw "$name has no trusted timestamp" }
+            $info = (Get-Item $path).VersionInfo
+            if ($info.ProductName -ne 'Snowfall' -or $info.ProductVersion -ne $version) {
+              throw "$name is $($info.ProductName) $($info.ProductVersion), expected Snowfall $version"
+            }
+            Write-Host "$name signed by $publisher, Snowfall $version"
+          }
+
+      - name: Smoke-test the signed executables
+        shell: pwsh
+        run: |
+          $rune = Resolve-Path artifacts/signed-windows/Snowfall-Rune-Windows-x64.exe
+          $outFile = Join-Path $env:RUNNER_TEMP 'signed-rune-edition.txt'
+          $p = Start-Process -FilePath $rune -ArgumentList '--edition' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outFile
+          if ($p.ExitCode -ne 0) { throw "signed snowfall-rune --edition exited with $($p.ExitCode)" }
+          $ed = (Get-Content -Raw $outFile).Trim()
+          if ($ed -ne "snowfall-client:rune") { throw "Unexpected edition: $ed" }
+          if (Test-Path artifacts/signed-windows/Snowfall.exe) {
+            $p = Start-Process -FilePath (Resolve-Path artifacts/signed-windows/Snowfall.exe) -ArgumentList '--self-test' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "signed Snowfall.exe --self-test exited with $($p.ExitCode)" }
+          }
+
+      # The updater in this build must accept the move from the unsigned
+      # executable to the signed one, and refuse the way back.
+      - name: Check that the updater accepts the signed Snowfall.exe
+        if: ${{ hashFiles('artifacts/signed-windows/Snowfall.exe') != '' }}
+        working-directory: updater
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:TMP = $env:LOCALAPPDATA
+          $env:SNOWFALL_TEST_UNSIGNED = Resolve-Path ../artifacts/windows-x64/Snowfall.exe
+          $env:SNOWFALL_TEST_SIGNED = Resolve-Path ../artifacts/signed-windows/Snowfall.exe
+          go test -count=1 -v -run TestSignedRelease ./cmd/update
+
   package:
     name: Package release archives
-    needs: [windows, macos, linux-cpp, linux-rune, macos-rune, windows-rune, screensaver]
+    needs: [windows, macos, linux-cpp, linux-rune, macos-rune, windows-rune, screensaver, sign, windows-signed]
+    # The signing jobs are skipped on branches, pull requests and wherever
+    # signing is not configured. Package then, but never after a failure.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -341,6 +684,11 @@ jobs:
           path: artifacts
 
       - name: Assemble release archives and SHA256SUMS
+        env:
+          # Which signed builds this run must contain. Signatures change the
+          # bytes, so they replace the unsigned builds before any hashing.
+          SIGNED_MACOS: ${{ needs.sign.result == 'success' && vars.APPLE_TEAM_ID != '' }}
+          SIGNED_WINDOWS: ${{ needs.windows-signed.result == 'success' }}
         run: |
           mkdir -p release stage/Snowfall-Omarchy stage/Snowfall-Rune
 
@@ -349,6 +697,23 @@ jobs:
           cp artifacts/macos-rune-arm64/Snowfall-Rune-macOS-arm64.zip release/Snowfall-Rune-macOS-arm64.zip
           cp artifacts/windows-rune-x64/Snowfall-Rune-Windows-x64.exe release/Snowfall-Rune-Windows-x64.exe
           cp artifacts/screensaver/Snowfall-Screensaver.zip release/Snowfall-Screensaver.zip
+
+          signed() {
+            local name
+            for name in "${@:2}"; do
+              test -f "artifacts/$1/$name" || { echo "Missing signed $name" >&2; exit 1; }
+              cp "artifacts/$1/$name" "release/$name"
+              echo "Publisher signed: $name"
+            done
+          }
+          if [ "$SIGNED_MACOS" = true ]; then
+            signed signed-macos Snowfall-Rune-macOS-arm64.zip
+            if [ "$SIGN_AUTO_UPDATED_PACKAGES" = true ]; then signed signed-macos Snowfall-macOS-arm64.zip; fi
+          fi
+          if [ "$SIGNED_WINDOWS" = true ]; then
+            signed signed-windows Snowfall-Rune-Windows-x64.exe
+            if [ "$SIGN_AUTO_UPDATED_PACKAGES" = true ]; then signed signed-windows Snowfall.exe; fi
+          fi
 
           # Ship tracked TV sources and the desktop installer. Android builds
           # and signs the sideload APK on the user's computer.
@@ -403,6 +768,13 @@ jobs:
         run: |
           grep -Fx "version = \"$(cat VERSION)\"" ../snowfall-rune/Cargo.toml
           grep -Fq "<key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>" ../snowfall-rune/macos/Info.plist
+          grep -Fq "<key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>" ../src/Info.plist
+          # Every signed Windows binary must show the same product version.
+          # The Rune executable takes its version resource from Cargo.toml.
+          grep -Fq "VALUE \"FileVersion\", \"$(cat VERSION)\"" ../src/windows.rc
+          grep -Fq "VALUE \"ProductVersion\", \"$(cat VERSION)\"" ../src/windows.rc
+          grep -Fq 'VALUE "ProductName", "Snowfall"' ../src/windows.rc
+          grep -Fq '.set("ProductName", "Snowfall")' ../snowfall-rune/build.rs
           go run ./cmd/sign check ../release
 
       - name: Exercise isolated Linux upgrades and rollback for both editions
@@ -419,7 +791,9 @@ jobs:
     name: Publish tagged build
     needs: package
     environment: snowfall-release
-    if: github.repository == 'joshua-builds-stuff/snowfall' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tag == github.ref_name))
+    # A skipped signing job upstream would otherwise skip this job too, so
+    # state the requirement outright: packaging must have succeeded.
+    if: ${{ !cancelled() && needs.package.result == 'success' && github.repository == 'joshua-builds-stuff/snowfall' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tag == github.ref_name)) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
