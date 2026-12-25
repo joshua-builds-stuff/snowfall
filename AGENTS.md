@@ -1,0 +1,11 @@
+# Agent build and verification rules
+
+[docs/implementation.md](docs/implementation.md#build-test-and-run) lists the full build and test commands for each platform. These rules keep checks cheap when several agents build in parallel worktrees on one machine.
+
+- Use the normal `~/.cargo`, `~/.rustup` and `~/.gradle` homes, and do not set a new `CARGO_HOME`, `RUSTUP_HOME`, `GRADLE_USER_HOME` or `ANDROID_USER_HOME` for a check, because a fresh home downloads the Rust toolchain, the pinned Rune git dependency and every Gradle dependency again; isolate only output directories such as `CARGO_TARGET_DIR` or `build/`.
+- Keep one Cargo target directory per worktree and do not share one across worktrees, because Cargo locks the target directory and parallel agents would wait on each other.
+- While iterating on Rune, run `cargo check --locked` or a targeted `cargo test --locked <test name>` from `snowfall-rune/`, because the thin-LTO release build costs much more CPU; before the pull request, run `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `cargo build --locked --release` (or `./snowfall-rune/build.sh` on Linux) once.
+- For other areas, run only the scripts for the part you changed (`./build-mac.sh`, `./test-mac.sh`, `./build-linux.sh`, `build-windows.cmd`, `./google-tv/test-installer.sh`, `./google-tv/build.sh`, or `go test ./...` in `updater/`), because each script rebuilds and tests a whole edition.
+- Install helper toolchains such as Zig once in a reusable place, for example `python3 -m venv ~/.local/share/snowfall-tools && ~/.local/share/snowfall-tools/bin/pip install ziglang`, then reuse them, because a `pip install` into a temporary directory downloads and unpacks the toolchain on every run.
+- Submit Apple notarization with `xcrun notarytool submit <zip> --no-wait` and check it with `xcrun notarytool info <submission id>` from a background job, or run any script that waits on Apple in the background, because Apple can take longer than a foreground command's time limit and a blocked wait does no work.
+- When a branch is merged or abandoned, delete its worktree's `snowfall-rune/target/`, `build/`, `dist/`, `google-tv/.gradle/` and `google-tv/app/build/` directories (or remove the worktree), because one Rune debug and release build takes several gigabytes.
