@@ -325,10 +325,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      # The second file gives this job its own Go build cache. The cache the
+      # Linux build jobs share has none of the cross-compiled updaters and
+      # test binaries that the update transition check builds.
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.x'
-          cache-dependency-path: updater/go.sum
+          cache-dependency-path: |
+            updater/go.sum
+            tests/update-transitions.sh
 
       - uses: actions/setup-java@v4
         with:
