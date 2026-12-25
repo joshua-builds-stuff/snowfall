@@ -52,3 +52,6 @@ jobs:
         run: |
           ./build.sh
           ./gradlew lintDebug --console=plain
+          # Stop the daemon so that it is not writing to the Gradle cache
+          # while setup-java archives it.
+          ./gradlew --stop
