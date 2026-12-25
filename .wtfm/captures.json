@@ -1,10 +1,10 @@
 {
   "pages": {
     "aurora": {
-      "captured": "2026-12-15",
-      "commit": "cb1cac5",
-      "spec_hash": "b4c457a1c9665cfc",
-      "ui_hash": "124aa0b9feaea499"
+      "captured": "2026-12-25",
+      "commit": "283ec2c",
+      "spec_hash": "193c2d8ffeea414b",
+      "ui_hash": "c11b59655a68fa93"
     },
     "blizzard": {
       "captured": "2026-12-15",
@@ -13,10 +13,16 @@
       "ui_hash": "04beceffc848af78"
     },
     "cabin": {
-      "captured": "2026-12-15",
-      "commit": "cb1cac5",
-      "spec_hash": "b4c457a1c9665cfc",
-      "ui_hash": "124aa0b9feaea499"
+      "captured": "2026-12-25",
+      "commit": "283ec2c",
+      "spec_hash": "49fc613d8625af89",
+      "ui_hash": "c11b59655a68fa93"
+    },
+    "chooser": {
+      "captured": "2026-12-25",
+      "commit": "283ec2c",
+      "spec_hash": "26b03409fa5072cc",
+      "ui_hash": "6d00fa900b63d0bc"
     },
     "party": {
       "captured": "2026-12-15",
@@ -55,10 +61,10 @@
       "ui_hash": "5f33c75b03ad9ca1"
     },
     "welcome": {
-      "captured": "2026-12-15",
-      "commit": "cb1cac5",
+      "captured": "2026-12-25",
+      "commit": "283ec2c",
       "spec_hash": "b4c457a1c9665cfc",
-      "ui_hash": "124aa0b9feaea499"
+      "ui_hash": "c11b59655a68fa93"
     }
   },
   "schema": 1
