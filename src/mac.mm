@@ -1,4 +1,6 @@
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
+#import <IOSurface/IOSurface.h>
 #include "icon.hpp"
 #include "mac_updates.hpp"
 #include <memory>
@@ -56,6 +58,17 @@ static snow::Rect desktopRect(NSRect r){
 -(BOOL)canBecomeMainWindow {return NO;}
 @end
 
+// The GPU reads IOSurface rows on 16-byte boundaries (Metal's linear alignment on Apple silicon).
+static IOSurfaceRef makeSurface(int width,int height){
+    IOSurfaceRef s=IOSurfaceCreate((__bridge CFDictionaryRef)@{(id)kIOSurfaceWidth:@(width),(id)kIOSurfaceHeight:@(height),
+        (id)kIOSurfaceBytesPerElement:@4,(id)kIOSurfaceBytesPerRow:@((width*4+15)&~15),(id)kIOSurfacePixelFormat:@(uint32_t('BGRA'))});
+    if(!s)return nullptr;
+    CGColorSpaceRef space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CFPropertyListRef tag=CGColorSpaceCopyPropertyList(space);
+    if(tag){IOSurfaceSetValue(s,kIOSurfaceColorSpace,tag);CFRelease(tag);}
+    CGColorSpaceRelease(space);
+    return s;
+}
 @interface SnowView : NSView {
 @public
     std::unique_ptr<Storm> storm;
@@ -63,13 +76,20 @@ static snow::Rect desktopRect(NSRect r){
     CGDirectDisplayID displayID;
     BOOL covered;
     Options options;
-    CGContextRef bitmap;
+    IOSurfaceRef surfaces[3];
+    int shown;
+    std::vector<Color> packed;
 }
 -(instancetype)initFor:(NSScreen *)screen;
 -(BOOL)resizeFor:(NSScreen *)screen;
 -(void)update:(double)dt preferences:(Options)prefs;
+-(IOSurfaceRef)surface;
 @end
 @implementation SnowView
+-(void)dropSurfaces{
+    for(IOSurfaceRef& s:surfaces) if(s){CFRelease(s);s=nullptr;}
+    shown=-1;
+}
 -(instancetype)initFor:(NSScreen *)screen {
     NSRect frame=screen.visibleFrame;
     self=[super initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
@@ -79,13 +99,13 @@ static snow::Rect desktopRect(NSRect r){
         work=desktopRect(frame);
         int width=int(frame.size.width),height=int(frame.size.height);
         if(width<1||height<1)return nil;
-        // Work in points, allowing the compositor to scale consistently on Retina panels.
+        // Paint in points into an IOSurface; the layer scales it on the GPU for Retina panels.
         storm=std::make_unique<Storm>(width,height,1,arc4random());
-        CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-        bitmap=CGBitmapContextCreate(nullptr,width,height,8,width*4,space,
-                                     (CGBitmapInfo)kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little);
-        CGColorSpaceRelease(space);
-        if(!bitmap)return nil;
+        shown=-1;
+        self.wantsLayer=YES;
+        self.layerContentsRedrawPolicy=NSViewLayerContentsRedrawNever;
+        self.layer.contentsGravity=kCAGravityResize;
+        self.layer.opaque=NO;
     }
     return self;
 }
@@ -96,32 +116,40 @@ static snow::Rect desktopRect(NSRect r){
     int width=int(frame.size.width),height=int(frame.size.height);
     if(width<1||height<1)return NO;
     if(width==int(storm->width) && height==int(storm->height)) return YES;
-    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-    CGContextRef next=CGBitmapContextCreate(nullptr,width,height,8,width*4,space,
-                                            (CGBitmapInfo)kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little);
-    CGColorSpaceRelease(space);
-    if(!next)return NO;
-    if(bitmap)CGContextRelease(bitmap);
-    bitmap=next;
+    [self dropSurfaces]; // The layer keeps showing the old frame until the next paint.
+    packed.clear();packed.shrink_to_fit();
     storm->resize(width,height,1.);
     return YES;
 }
 -(BOOL)isOpaque{return NO;}
--(void)dealloc{if(bitmap)CGContextRelease(bitmap);}
+-(BOOL)wantsUpdateLayer{return YES;}
+-(void)updateLayer{self.layer.contents=(__bridge id)self.surface;}
+-(void)dealloc{[self dropSurfaces];}
+-(IOSurfaceRef)surface{return shown<0?nullptr:surfaces[shown];}
 -(void)update:(double)dt preferences:(Options)prefs{
     options=prefs;
     storm->step(dt,prefs);
-    Canvas canvas{int(storm->width),int(storm->height),(Color *)CGBitmapContextGetData(bitmap)};
+    // Never paint a surface the compositor may still be reading; skip the frame if all are busy.
+    int next=-1;
+    for(int i=0;i<3 && next<0;i++){
+        if(i==shown)continue;
+        if(!surfaces[i])surfaces[i]=makeSurface(int(storm->width),int(storm->height));
+        if(surfaces[i] && !IOSurfaceIsInUse(surfaces[i]))next=i;
+    }
+    if(next<0)return;
+    IOSurfaceRef s=surfaces[next];
+    if(IOSurfaceLock(s,0,nullptr)!=kIOReturnSuccess)return;
+    int w=int(storm->width),h=int(storm->height);
+    char *base=(char *)IOSurfaceGetBaseAddress(s);
+    size_t stride=IOSurfaceGetBytesPerRow(s),row=size_t(w)*4;
+    // Canvas needs packed rows: paint in place unless the width needed row padding.
+    if(stride!=row)packed.resize(size_t(w)*h);
+    Canvas canvas{w,h,stride==row?(Color *)base:packed.data()};
     canvas.draw(*storm,options);
-    self.needsDisplay=YES;
-}
--(void)drawRect:(NSRect)dirty {
-    CGImageRef frame=CGBitmapContextCreateImage(bitmap);
-    if(!frame)return;
-    CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
-    CGContextSetBlendMode(ctx,kCGBlendModeCopy);
-    CGContextDrawImage(ctx,self.bounds,frame);
-    CGImageRelease(frame);
+    if(stride!=row)for(int y=0;y<h;y++)memcpy(base+y*stride,&packed[size_t(y)*w],row);
+    IOSurfaceUnlock(s,0,nullptr);
+    shown=next;
+    self.layer.contents=(__bridge id)s;
 }
 @end
 
@@ -335,12 +363,19 @@ int main(int argc,const char **argv){
             if(!NSScreen.screens.count)return 1;
             for(NSScreen *screen in NSScreen.screens){
                 SnowView *v=[[SnowView alloc] initFor:screen];if(!v)return 2;
+                v->storm->age=80;
                 [v update:.033 preferences:Options{}];
-                NSBitmapImageRep *rep=[v bitmapImageRepForCachingDisplayInRect:v.bounds];
-                [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
-                if(!rep.bitmapData || !v->storm->flakes.size())return 3;
+                IOSurfaceRef s=v.surface;
+                if(!s || (__bridge IOSurfaceRef)v.layer.contents!=s || !v->storm->flakes.size())return 3;
+                // Read back what the compositor would show: the snow bank must reach the bottom edge.
+                IOSurfaceLock(s,kIOSurfaceLockReadOnly,nullptr);
+                int w=int(IOSurfaceGetWidth(s)),h=int(IOSurfaceGetHeight(s));
+                Color *bottom=(Color *)((char *)IOSurfaceGetBaseAddress(s)+(h-1)*IOSurfaceGetBytesPerRow(s));
+                bool drawn=w==int(v->storm->width) && h==int(v->storm->height) && bottom[w/2]>>24;
+                IOSurfaceUnlock(s,kIOSurfaceLockReadOnly,nullptr);
+                if(!drawn)return 3;
             }
-            printf("PASS Mac offscreen drawing on %lu display(s)\n",(unsigned long)NSScreen.screens.count);
+            printf("PASS Mac offscreen IOSurface drawing on %lu display(s)\n",(unsigned long)NSScreen.screens.count);
             return 0;
         }
         SnowApp * __attribute__((objc_precise_lifetime)) delegate=[SnowApp new];

@@ -30,12 +30,14 @@
         if(!v->covered)assert(v->storm->time>.01);
         v->storm->age=80;
         [v update:.033 preferences:prefs];
-        NSBitmapImageRep *rep=[v bitmapImageRepForCachingDisplayInRect:v.bounds];
-        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
-        Color *buf=(Color *)CGBitmapContextGetData(v->bitmap);
+        IOSurfaceRef s=v.surface;
+        assert(s && (__bridge IOSurfaceRef)v.layer.contents==s && v.layer.contentsGravity==kCAGravityResize);
+        IOSurfaceLock(s,kIOSurfaceLockReadOnly,nullptr);
         int w=int(v->storm->width),h=int(v->storm->height);
-        assert(buf[(h-1)*w+w/2]>>24);
-        assert([rep colorAtX:rep.pixelsWide/2 y:rep.pixelsHigh-1].alphaComponent>.5);
+        assert(int(IOSurfaceGetWidth(s))==w && int(IOSurfaceGetHeight(s))==h && IOSurfaceGetBytesPerRow(s)%16==0);
+        Color *bottom=(Color *)((char *)IOSurfaceGetBaseAddress(s)+(h-1)*IOSurfaceGetBytesPerRow(s));
+        assert((bottom[w/2]>>24)>127);
+        IOSurfaceUnlock(s,kIOSurfaceLockReadOnly,nullptr);
     }
     NSMenu *menu=status.menu;
     auto click=[&](int tag){[menu performActionForItemAtIndex:[menu indexOfItemWithTag:tag]];};

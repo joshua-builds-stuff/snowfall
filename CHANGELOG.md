@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Standard macOS overlay paints straight into an IOSurface shown as the panel layer's contents, so the GPU handles Retina scaling. This cuts per-frame CPU on Apple silicon by about 12 to 20 times (for example, 32 ms to 1.7 ms on a 3008x1692 display), with identical pixels.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added

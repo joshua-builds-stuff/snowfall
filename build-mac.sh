@@ -10,7 +10,7 @@ codesign --force --sign - "$helper"
 clang++ -std=c++17 -Wall -Wextra -O2 tests/engine.cpp -o build/tests
 build/tests
 clang++ -std=c++17 -O2 -Wall -Wextra -fobjc-arc -mmacosx-version-min=14.0 \
-    -framework Cocoa -framework CoreGraphics -framework Security src/mac.mm -o "$app/Contents/MacOS/Snowfall"
+    -framework Cocoa -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework Security src/mac.mm -o "$app/Contents/MacOS/Snowfall"
 cp src/Info.plist "$app/Contents/"
 "$app/Contents/MacOS/Snowfall" --icons
 iconutil -c icns build/Snowfall.iconset -o "$app/Contents/Resources/Snowfall.icns"
