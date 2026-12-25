@@ -174,10 +174,14 @@ jobs:
         with:
           components: clippy
 
+      # Only main saves Cargo caches; every other ref restores main's. The six
+      # Rune caches take about 6 GB of the repository's 10 GB, so pull
+      # requests saving their own would push main's out.
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: snowfall-rune
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check launcher syntax
         run: |
@@ -214,6 +218,7 @@ jobs:
         with:
           workspaces: snowfall-rune
           key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and package Snowfall-Rune.app
         run: |
@@ -252,6 +257,7 @@ jobs:
         with:
           workspaces: snowfall-rune
           key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and smoke-test Snowfall-Rune-Windows-x64.exe
         shell: pwsh
@@ -299,6 +305,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: snowfall-rune
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy check
         working-directory: snowfall-rune
