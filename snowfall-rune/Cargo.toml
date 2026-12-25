@@ -28,3 +28,15 @@ parley_engine = { git = "https://github.com/anomalyco/rune", rev = "b6370e54e9d3
 opt-level = 3
 lto = "thin"
 strip = "symbols"
+
+# Dev and test builds (the test profile inherits dev). Release is unchanged.
+# Full debug info for every dependency made a cold debug build about 3.4 GB,
+# mostly object files that macOS's unpacked debug info keeps. Keep file and
+# line for this crate's own frames in panics and backtraces, and drop
+# dependency debug info. For a full debugger session, add
+#   --config profile.dev.debug=true --config 'profile.dev.package."*".debug=true'
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
