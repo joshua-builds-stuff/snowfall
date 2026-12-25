@@ -147,3 +147,5 @@ These illustrations show placement on example desktops. The [screenshots above](
 ## License
 
 The repository has no project-wide license file. The bundled Wayland protocol and release dependencies carry their own notices.
+
+<!-- Throwaway edit to prove that a documentation-only change no longer starts Build & Release. This PR will be closed, not merged. -->
