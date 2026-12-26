@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   google-tv:
     name: Android TV build, lint and installer tests
@@ -30,6 +34,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Keeps the Gradle distribution, the Android Gradle plugin and its
+          # dependencies between runs instead of downloading them each time.
+          cache: gradle
+          cache-dependency-path: |
+            google-tv/*.gradle
+            google-tv/app/*.gradle
+            google-tv/gradle.properties
+            google-tv/gradle/wrapper/gradle-wrapper.properties
       - name: Test the desktop installer with simulated ADB responses
         run: ./test-installer.sh
       - name: Check the Gradle wrapper and Android SDK
@@ -40,3 +52,6 @@ jobs:
         run: |
           ./build.sh
           ./gradlew lintDebug --console=plain
+          # Stop the daemon so that it is not writing to the Gradle cache
+          # while setup-java archives it.
+          ./gradlew --stop
