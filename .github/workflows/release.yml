@@ -174,10 +174,14 @@ jobs:
         with:
           components: clippy
 
+      # Only main saves Cargo caches; every other ref restores main's. The six
+      # Rune caches take about 6 GB of the repository's 10 GB, so pull
+      # requests saving their own would push main's out.
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: snowfall-rune
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check launcher syntax
         run: |
@@ -208,19 +212,13 @@ jobs:
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: snowfall-rune
-
-      - name: Clippy and test Rune GPU overlay
-        working-directory: snowfall-rune
-        run: |
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
+          key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and package Snowfall-Rune.app
         run: |
@@ -253,20 +251,13 @@ jobs:
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: snowfall-rune
-
-      - name: Clippy and test Rune GPU overlay
-        working-directory: snowfall-rune
-        shell: pwsh
-        run: |
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
+          key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and smoke-test Snowfall-Rune-Windows-x64.exe
         shell: pwsh
@@ -287,6 +278,42 @@ jobs:
           name: windows-rune-x64
           path: release/Snowfall-Rune-Windows-x64.exe
           if-no-files-found: error
+
+  # Clippy and the tests build a different profile from the release build, so
+  # they run beside it instead of in front of it. Each has its own, smaller
+  # Cargo cache.
+  rune-checks:
+    name: ${{ matrix.name }} (Rune GPU lint and tests)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS 14+ ARM64
+            runner: macos-15
+          - name: Windows 11 x64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: snowfall-rune
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Clippy check
+        working-directory: snowfall-rune
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test Rune GPU overlay
+        working-directory: snowfall-rune
+        run: cargo test --locked
 
   screensaver:
     name: Browser Screensaver
@@ -321,7 +348,7 @@ jobs:
 
   package:
     name: Package release archives
-    needs: [windows, macos, linux-cpp, linux-rune, macos-rune, windows-rune, screensaver]
+    needs: [windows, macos, linux-cpp, linux-rune, macos-rune, windows-rune, rune-checks, screensaver]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
