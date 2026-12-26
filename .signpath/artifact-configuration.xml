@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for Snowfall's Windows release builds.
+
+  This file is the reviewed copy. SignPath uses the configuration stored in
+  the SignPath project, so paste this there and keep both in step.
+
+  The release workflow uploads one GitHub artifact (a ZIP) holding the
+  executables of a tagged build and submits it as a single signing request.
+  Each executable must already name the product "Snowfall" and carry the
+  release version passed as the "version" parameter, which the workflow
+  reads from updater/VERSION. Snowfall.exe is optional because a release
+  can leave the auto-updated Standard build unsigned (see docs/updates.md).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Snowfall.exe" min-matches="0" product-name="Snowfall" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="Snowfall-Rune-Windows-x64.exe" product-name="Snowfall" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

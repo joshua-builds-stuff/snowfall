@@ -41,7 +41,7 @@
 
 ### Windows 11
 
-The Windows executables are unsigned. If Windows blocks one, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
+The Windows executables in releases up to and including v1.5.0 are unsigned. Signed builds are planned. See the [code signing policy](#code-signing-policy). If Windows blocks a download, keep security protections on. You can [build from source](docs/implementation.md#build-test-and-run).
 
 1. Start with [Snowfall-Rune-Windows-x64.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-Windows-x64.exe) for the recommended [Rune GPU](snowfall-rune/README.md) experience, or drop to [Snowfall.exe](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall.exe) (Standard) if GPU performance suffers. [Check the file](docs/security-audit.md#check-a-download) against `SHA256SUMS`. In File Explorer, enter `%USERPROFILE%` in the address bar and create a folder named `Snowfall` on the local NTFS drive.
 2. Move your chosen `.exe` into that private folder. If you use Standard, keep the filename `Snowfall.exe` so automatic updates work. Double-click it to start. Run one edition at a time.
@@ -50,7 +50,7 @@ The Windows executables are unsigned. If Windows blocks one, keep security prote
 
 ### macOS
 
-Use an Apple silicon Mac with macOS 14 or later. Each app has an ad hoc signature and no notarization. If macOS blocks it, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
+Use an Apple silicon Mac with macOS 14 or later. Each app in releases up to and including v1.5.0 has an ad hoc signature and no notarization. Developer ID signed and notarized builds are planned. See the [code signing policy](#code-signing-policy). If macOS blocks a download, keep Gatekeeper on. You can [build from source](docs/implementation.md#build-test-and-run).
 
 1. Start with [Snowfall-Rune-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-Rune-macOS-arm64.zip) (`Snowfall-Rune.app`) for the recommended [Rune GPU](snowfall-rune/README.md) experience, or drop to [Snowfall-macOS-arm64.zip](https://github.com/joshua-builds-stuff/snowfall/releases/latest/download/Snowfall-macOS-arm64.zip) (`Snowfall.app`, Standard) if performance suffers. [Check the file](docs/security-audit.md#check-a-download), then double-click the ZIP in Finder to extract the app.
 2. In Finder, choose **Go → Home**. Create an `Applications` folder there if needed. Move the entire app into this folder (`~/Applications`). Standard requires a writable path so your account can update it. Run one edition at a time.
@@ -144,6 +144,62 @@ These illustrations show placement on example desktops. The [screenshots above](
 - [Builds, architecture, performance measurements and verification limits](docs/implementation.md)
 - [Security checks](docs/security-audit.md) and [release history](CHANGELOG.md)
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+**Status.** Releases up to and including v1.5.0 are unsigned on Windows and ad hoc signed, without notarization, on macOS. Signed builds are planned for both. Until a release says otherwise, treat a download as unsigned and [check its SHA-256 digest](docs/security-audit.md#check-a-download).
+
+| Role | Members |
+| --- | --- |
+| Committers and reviewers | [Joshua Gardiner](https://github.com/joshua-builds-stuff) |
+| Approvers | [Joshua Gardiner](https://github.com/joshua-builds-stuff) |
+
+- **What is signed.** Only the Windows executables (`Snowfall.exe` and `Snowfall-Rune-Windows-x64.exe`) and the macOS apps (`Snowfall.app` and `Snowfall-Rune.app`) of a tagged release. Each one carries the product name Snowfall and the release version.
+- **Where they are built.** GitHub Actions builds them from this repository's tagged source on GitHub-hosted runners with the [release workflow](.github/workflows/release.yml). Nothing built on a personal computer is signed or published.
+- **Who approves.** An approver confirms every release by hand before signing and again before publication. Each Windows signature also needs an approval in SignPath.
+- **Windows.** SignPath Foundation is the publisher named in the signature. It signs a build only after checking that it comes from this repository's workflow.
+- **macOS.** The apps are signed with the Apple Developer ID of Joshua Gardiner (team `W9U4FBUB9Q`) and notarized by Apple.
+
+Linux archives, the browser screensaver and the TV source kit are not code signed. `SHA256SUMS` covers every download. A separate signed manifest protects [automatic updates](docs/updates.md#how-a-release-is-trusted). Report a problem with a signed file in a [GitHub issue](https://github.com/joshua-builds-stuff/snowfall/issues).
+
+## Privacy
+
+Snowfall has no accounts, analytics, advertising, telemetry or crash reporting. It sends no settings, window titles or screen contents anywhere. The only network traffic it starts by itself is the update check described below.
+
+| Edition | Network traffic | How to turn it off |
+| --- | --- | --- |
+| Windows Standard (`Snowfall.exe`) and macOS Standard (`Snowfall.app`) | With automatic updates on, which is the default, a helper asks GitHub for the latest release when Snowfall starts and once a day while it runs. It makes at most one attempt every 23 hours per install. If a newer version exists, it downloads that package from GitHub. | Clear **Automatic updates** in the snowflake menu. |
+| Linux Standard and Linux Rune GPU | The same update check and download. | Run `./snowfall updates off`. |
+| Windows Rune GPU and macOS Rune GPU | None. These builds have no updater. The Windows build listens for its own menu commands on the local address `127.0.0.1` only. | Nothing to turn off. |
+| Browser screensaver | None. It loads only the four local files. | Nothing to turn off. |
+| TV app | None. The app requests no Internet permission. | Nothing to turn off. |
+| TV installer on your computer | It talks to your TV over your local network with Android's `adb`. The first build downloads Gradle and Android build components from Gradle, Google and Maven Central. | Run it only when you install or update the TV app. |
+
+The update check uses HTTPS and contacts only `github.com` and GitHub's release download hosts. GitHub receives what any download reveals, such as your IP address and the time. [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) covers that data. To opt out before the first start, create an empty `updates-disabled` file in the [settings folder](docs/updates.md#if-an-update-fails) for your system.
+
+Your operating system can make its own requests when it checks a signed app, for example to Apple or Microsoft. Snowfall does not control those.
+
+## Uninstall
+
+Snowfall has no installer and adds no startup entry, service or scheduled task. Quit it from the snowflake menu or with `./snowfall quit`, then delete the items for your edition. The settings folders are shared between editions, so keep them if you still use another one.
+
+| Edition | Delete |
+| --- | --- |
+| Windows Standard | `Snowfall.exe` and any `.snowfall-update-…` folders beside it. The folders `%APPDATA%\Snowfall` and `%LOCALAPPDATA%\Snowfall`. The registry key `HKEY_CURRENT_USER\Software\Snowfall`. |
+| Windows Rune GPU | `Snowfall-Rune-Windows-x64.exe`. The folders `%APPDATA%\Snowfall` and `%LOCALAPPDATA%\Snowfall`. |
+| macOS Standard | `Snowfall.app` and any `.snowfall-update-…` folders beside it. The folder `~/Library/Application Support/Snowfall`. The saved settings, with `defaults delete local.snowfall.desktop` in Terminal. |
+| macOS Rune GPU | `Snowfall-Rune.app` and the folder `~/Library/Application Support/Snowfall`. The graphics cache that macOS keeps for the app, with `rm -rf "$(getconf DARWIN_USER_CACHE_DIR)local.snowfall.rune"` in Terminal. |
+| Linux Standard or Rune GPU | The extracted `Snowfall-Omarchy` or `Snowfall-Rune` folder and any `.snowfall-update-…` folders beside it. The folder `~/.config/snowfall`, or `$XDG_CONFIG_HOME/snowfall` if you set that. |
+| Browser screensaver | The folder you extracted. It stores nothing else. |
+| TV app | On the TV, uninstall **Snowfall** in **Settings → Apps**, or run `adb uninstall app.shuv.snowfall.tv` from your computer. Then delete the `Snowfall-GoogleTV` folder. |
+
+To delete the Windows registry key, run `reg delete HKCU\Software\Snowfall /f` in Command Prompt. In File Explorer and Finder the `.snowfall-update-…` folders are hidden. They hold the previous version after an automatic update.
+
+Temporary files remove themselves: the Linux control socket and log in `$XDG_RUNTIME_DIR` go when you log out, and macOS clears the Rune control socket in its per-user temporary folder. The TV installer leaves Gradle's shared caches in `~/.gradle` and Android's debug signing key in `~/.android`. Other Android projects use both, so delete them only if you have none.
+
 ## License
 
-The repository has no project-wide license file. The bundled Wayland protocol and release dependencies carry their own notices.
+Snowfall is released under the [MIT License](LICENSE). Copyright (c) 2026 Joshua Gardiner.
+
+The bundled Wayland protocol file and the dependencies built into release binaries carry their own notices. They use permissive open source licenses.

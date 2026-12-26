@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- [MIT License](LICENSE), a [code signing policy](README.md#code-signing-policy), a [privacy statement](README.md#privacy) and [uninstall instructions](README.md#uninstall).
+- Release signing for tagged builds: Developer ID signing and notarization for the macOS apps, and Authenticode signing through SignPath Foundation for the Windows executables once that is set up. Releases up to and including v1.5.0 stay unsigned and ad hoc signed.
+- `Snowfall-Rune-Windows-x64.exe` now carries the product name and version. `Snowfall.exe` adds company, copyright and product version details.
+
+### Changed
+
+- The automatic updater accepts publisher-signed builds and never replaces a signed installation with an unsigned one. Existing installs [need a bridge release first](docs/updates.md#moving-an-existing-install-to-signed-builds).
+
 ## [1.5.0] - 2026-12-16
 
 ### Added

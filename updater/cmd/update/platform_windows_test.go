@@ -3,12 +3,14 @@ package main
 import (
 	"encoding/binary"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	updates "snowfall/update"
 )
 
 func TestWindowsNoUnrelatedParent(t *testing.T) {
@@ -163,6 +165,9 @@ func TestWindowsPublisherPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if signed, err := signedImage(self); err != nil || signed {
+		t.Fatalf("unsigned image: signed=%v %v", signed, err)
+	}
 	if err := platformCheck(self, self); err != nil {
 		t.Fatal(err)
 	}
@@ -183,6 +188,87 @@ func TestWindowsPublisherPolicy(t *testing.T) {
 	}
 	if verifyResource(self, marked) == nil {
 		t.Fatal("accepted a parent without resource 102")
+	}
+}
+
+// Find an x64 program on this machine with an embedded Authenticode
+// signature, and the name of its signer.
+func signedProgram(t *testing.T) (string, string) {
+	t.Helper()
+	candidates := []string{`C:\Program Files\PowerShell\7\pwsh.exe`, `C:\Program Files\Git\cmd\git.exe`, `C:\Program Files\Git\bin\bash.exe`,
+		`C:\Windows\explorer.exe`, `C:\Windows\System32\ntoskrnl.exe`, `C:\Windows\System32\kernel32.dll`}
+	for _, name := range []string{"pwsh.exe", "git.exe", "gh.exe", "node.exe", "7z.exe"} {
+		if path, err := exec.LookPath(name); err == nil {
+			candidates = append(candidates, path)
+		}
+	}
+	for _, path := range candidates {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if blob, err := updates.Signature(data); err == nil && blob != nil {
+			if signer, err := updates.Signer(blob); err == nil {
+				return path, signer
+			}
+		}
+	}
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		// The release runner must exercise Windows verification, not skip it.
+		t.Fatal("no embedded Authenticode signature found on the runner")
+	}
+	t.Skip("no embedded Authenticode signature found on this machine")
+	return "", ""
+}
+
+func TestWindowsSignedImage(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, signer := signedProgram(t)
+	t.Logf("using %s signed by %q", path, signer)
+	// A valid signature from someone else is not ours.
+	if signer == publisher {
+		t.Fatal("unexpected release publisher on a system program")
+	}
+	if _, err := signedImage(path); err == nil {
+		t.Fatal("accepted another publisher")
+	}
+	if platformCheck(self, path) == nil || platformCheck(path, self) == nil {
+		t.Fatal("allowed a publisher change")
+	}
+	// Stand in for the release publisher to exercise Windows verification.
+	defer func(saved string) { publisher = saved }(publisher)
+	publisher = signer
+	if signed, err := signedImage(path); err != nil || !signed {
+		t.Fatalf("signed image: signed=%v %v", signed, err)
+	}
+	if err := platformCheck(self, path); err != nil {
+		t.Fatalf("unsigned to signed: %v", err)
+	}
+	if err := platformCheck(path, path); err != nil {
+		t.Fatalf("signed to signed: %v", err)
+	}
+	if platformCheck(path, self) == nil {
+		t.Fatal("replaced a signed image with an unsigned one")
+	}
+	// One changed byte in the signed part: the signer still reads as the
+	// publisher, so only Windows verification can catch it.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[len(data)/4] ^= 1
+	changed := filepath.Join(t.TempDir(), "changed.exe")
+	if err := os.WriteFile(changed, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signedImage(changed); err == nil {
+		t.Fatal("accepted a modified signed image")
+	}
+	if platformCheck(self, changed) == nil {
+		t.Fatal("accepted a modified signed image in an update")
 	}
 }
 
