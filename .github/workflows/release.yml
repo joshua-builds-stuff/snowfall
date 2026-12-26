@@ -7,7 +7,17 @@ on:
       - rune-gpu
     tags:
       - 'v*'
+    # Documentation and README screenshots do not change any build, so a
+    # change to those alone skips this workflow. The TV screenshots ship in
+    # Snowfall-GoogleTV-source.zip and still count. Tags always build.
+    paths: &build_paths
+      - '**'
+      - '!**.md'
+      - '!.wtfm/**'
+      - '!docs/images/**'
+      - 'docs/images/tv-*.webp'
   pull_request:
+    paths: *build_paths
   workflow_dispatch:
     inputs:
       tag:
